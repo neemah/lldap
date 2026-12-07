@@ -213,15 +213,11 @@ where
 #[instrument(skip_all, level = "debug")]
 async fn get_password_reset_step1<Backend>(
     data: web::Data<AppState<Backend>>,
-    request: HttpRequest,
+    user_string: &str,
 ) -> TcpResult<()>
 where
     Backend: TcpBackendHandler + BackendHandler + 'static,
 {
-    let user_string = request
-        .match_info()
-        .get("user_id")
-        .ok_or_else(|| TcpError::BadRequest("Missing user ID".to_string()))?;
     let user_results = data
         .get_readonly_handler()
         .list_users(
@@ -271,12 +267,13 @@ where
 
 async fn get_password_reset_step1_handler<Backend>(
     data: web::Data<AppState<Backend>>,
-    request: HttpRequest,
+    // Unlike `match_info`, this also decodes "%2B", "%2F" and "%25".
+    user_string: web::Path<String>,
 ) -> HttpResponse
 where
     Backend: TcpBackendHandler + BackendHandler + 'static,
 {
-    get_password_reset_step1(data, request)
+    get_password_reset_step1(data, &user_string)
         .await
         .map(|()| HttpResponse::Ok().finish())
         .unwrap_or_else(error_to_http_response)
@@ -859,6 +856,36 @@ mod tests {
             })
             .await
             .unwrap();
+    }
+
+    #[actix_web::test]
+    async fn test_password_reset_finds_users_with_special_characters() {
+        let (handler, _, state) = setup_backend().await;
+        // The email is not valid, so that the reset fails once the user is found.
+        handler
+            .create_user(CreateUserRequest {
+                user_id: UserId::new("bob+lldap"),
+                email: "a+b/c%25".into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let app = actix_test::init_service(App::new().app_data(state.clone()).service(
+            web::scope("auth").configure(|cfg| configure_server::<SqlBackendHandler>(cfg, true)),
+        ))
+        .await;
+        for (name, status) in [
+            ("bob%2Blldap", StatusCode::INTERNAL_SERVER_ERROR),
+            ("bob+lldap", StatusCode::INTERNAL_SERVER_ERROR),
+            ("a%2Bb%2Fc%2525", StatusCode::INTERNAL_SERVER_ERROR),
+            ("nobody", StatusCode::OK),
+        ] {
+            let response = actix_test::TestRequest::post()
+                .uri(&format!("/auth/reset/step1/{name}"))
+                .send_request(&app)
+                .await;
+            assert_eq!(response.status(), status, "{name}");
+        }
     }
 
     async fn mint_jwt(

@@ -43,10 +43,7 @@ export function AttributesForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const mutation = useMutation({
     mutationFn: onSave,
-    onSuccess: () => {
-      setEdits({});
-      toast.success("Changes saved");
-    },
+    onSuccess: () => toast.success("Changes saved"),
   });
 
   const editable = schema.filter(canEdit);
@@ -61,7 +58,19 @@ export function AttributesForm({
     const found = validateAttributes(editable, current, required);
     setErrors(found);
     if (Object.keys(found).length > 0) focusFirstError(form);
-    else if (changes) mutation.mutate(changes);
+    else if (changes) {
+      mutation.mutate(changes, {
+        // Keeps what was edited in the meantime.
+        onSuccess: () =>
+          setEdits((latest) =>
+            Object.fromEntries(
+              Object.entries(latest).filter(
+                ([name, value]) => value !== edits[name],
+              ),
+            ),
+          ),
+      });
+    }
     else toast.info("There is nothing to save");
   }
 

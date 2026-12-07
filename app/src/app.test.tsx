@@ -132,6 +132,28 @@ it("lets administrators edit everything that isn't read-only", async () => {
   expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
 });
 
+it("keeps what is edited while a save is running", async () => {
+  const user = open("/user/ada", ["lldap_admin"]);
+  const reply = fetch;
+  let finishSave = () => {};
+  const saving = new Promise<void>((resolve) => (finishSave = resolve));
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const response = await reply(url, init);
+    if (String(init?.body).includes("mutation UpdateUser")) await saving;
+    return response;
+  });
+  const email = await screen.findByLabelText(/^Email/);
+  await user.clear(email);
+  await user.type(email, "new@example.com");
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await user.type(screen.getByLabelText("Badge"), "-34");
+  finishSave();
+  await screen.findByText("Changes saved");
+  expect(screen.getByLabelText("Badge")).toHaveValue("B-12-34");
+  // The saved field follows the server again.
+  await waitFor(() => expect(email).toHaveValue("ada@example.com"));
+});
+
 it("keeps the creation pages for administrators", async () => {
   open("/users/create");
   await waitFor(() => expect(location.pathname).toBe("/user/ada"));
