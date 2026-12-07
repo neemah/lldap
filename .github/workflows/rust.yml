@@ -105,12 +105,26 @@ jobs:
 
       - name: Generate code coverage for unit test
         run: cargo llvm-cov  --workspace --no-report
-      - name: Aggregate reports
-        run: cargo llvm-cov --no-run --lcov --output-path lcov.info
-      - name: Upload coverage to Codecov (main)
-        uses: codecov/codecov-action@v6
+      - name: Write coverage reports
+        env:
+          # The web UI and the separate command line tools are not counted.
+          IGNORED: '/(app|migration-tool|set-password)/'
+        run: |
+          cargo llvm-cov report --ignore-filename-regex "$IGNORED" --html
+          cargo llvm-cov report --ignore-filename-regex "$IGNORED" --json --summary-only --output-path coverage.json
+      - name: Show coverage on the run page
+        shell: bash
+        run: |
+          jq --raw-output --arg root "$GITHUB_WORKSPACE/" '
+            def row($name): "| \($name) | \(.lines.percent * 10 | round / 10)% | \(.lines.covered) / \(.lines.count) |";
+            .data[0]
+            | "## Code coverage", "",
+              "| File | Lines | Covered |", "| --- | ---: | ---: |",
+              (.totals | row("**Total**")),
+              (.files | sort_by(.filename)[] | .filename as $file | .summary | row("`" + ($file | ltrimstr($root)) + "`"))
+          ' coverage.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the line by line report
+        uses: actions/upload-artifact@v7
         with:
-          files: lcov.info
-          fail_ci_if_error: true
-          codecov_yml_path: .github/codecov.yml
-          token: ${{ secrets.CODECOV_TOKEN }}
+          name: coverage
+          path: target/llvm-cov/html
