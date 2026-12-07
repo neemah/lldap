@@ -23,6 +23,8 @@ Or with environment variables:
 ```sh
 LLDAP_HTTP_URL=https://ldap.example.com
 LLDAP_MCP_OPTIONS__ENABLED=true
+# A list, with the brackets and the quotes. Only needed behind a reverse proxy.
+LLDAP_MCP_OPTIONS__TRUSTED_PROXIES='["10.0.0.0/8"]'
 ```
 
 `http_url` must be the address that browsers and clients use. LLDAP puts it in the OAuth metadata and
@@ -63,7 +65,12 @@ Then run `/mcp` in a session, choose `lldap` and authenticate. Other clients nee
 and nothing else, they find the login by themselves.
 
 The client needs to support OAuth with dynamic client registration and PKCE. It can return to an
-https address, or to http on `localhost`, `127.0.0.1` or `[::1]`.
+https address, or to http on `localhost`, `127.0.0.1` or `[::1]`. The address must be one that the
+client registered. Only the port may differ, and only with http on the user's own machine, where
+clients take a free port each time.
+
+The user always has to allow the connection, so a request with `prompt=none` gets the error
+`interaction_required`.
 
 ## What a client can read
 
@@ -140,7 +147,8 @@ Expired rows are deleted every hour. The database only has hashes of codes and t
 
 Each call of a tool is logged at the `info` level with the user, the client, the tool, the names of
 the arguments (not the values), the outcome and the duration. So is each refused request, with the
-reason. Tokens and request bodies are not logged.
+kind of error. Tokens, request bodies and the texts of protocol errors, which can quote the request,
+are not logged.
 
 ## Add a tool
 

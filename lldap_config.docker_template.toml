@@ -176,6 +176,8 @@ key_seed = "RanD0m STR1ng"
 ## IP addresses or networks of the reverse proxies in front of LLDAP. The address
 ## of the caller is only taken from the X-Forwarded-For header if the request
 ## comes from one of them. Otherwise, everyone behind the proxy shares one limit.
+## As an environment variable, it is a list too:
+## LLDAP_MCP_OPTIONS__TRUSTED_PROXIES='["127.0.0.1", "172.16.0.0/12"]'
 #trusted_proxies=["127.0.0.1", "172.16.0.0/12"]
 
 ## Options to configure the healthcheck command.

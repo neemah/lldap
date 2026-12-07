@@ -3,7 +3,7 @@
 use super::{
     OAuthService, State,
     pages::{self, ConsentPage, LoginPage},
-    protocol::{Scopes, ServerAddress, hash_secret, is_code_challenge},
+    protocol::{Scopes, ServerAddress, hash_secret, is_code_challenge, is_same_redirect_uri},
     store::{Client, NewGrant},
 };
 use crate::{
@@ -53,7 +53,16 @@ struct AuthorizeQuery {
     scope: Option<String>,
     state: Option<String>,
     resource: Option<String>,
+    /// A space-separated list.
     prompt: Option<String>,
+}
+
+impl AuthorizeQuery {
+    fn has_prompt(&self, value: &str) -> bool {
+        self.prompt
+            .as_deref()
+            .is_some_and(|prompt| prompt.split_ascii_whitespace().any(|p| p == value))
+    }
 }
 
 /// An authorization request that was found valid, waiting for the answer of the user. It travels
@@ -180,7 +189,14 @@ async fn find_trusted_client(
 ) -> Result<Client, HttpResponse> {
     match service.store.find_client(&query.client_id).await {
         Err(e) => Err(internal_error(e)),
-        Ok(Some(client)) if client.redirect_uris.contains(&query.redirect_uri) => Ok(client),
+        Ok(Some(client))
+            if client
+                .redirect_uris
+                .iter()
+                .any(|registered| is_same_redirect_uri(registered, &query.redirect_uri)) =>
+        {
+            Ok(client)
+        }
         Ok(client) => {
             info!(
                 reason = if client.is_some() {
@@ -219,6 +235,10 @@ fn check_query(
         None | Some("") => Scopes::default(),
         Some(scope) => Scopes::parse(scope).ok_or("invalid_scope")?,
     };
+    // The client asks for an answer without any page, but the user always has to consent.
+    if query.has_prompt("none") {
+        return Err("interaction_required");
+    }
     Ok((scopes, code_challenge.clone()))
 }
 
@@ -247,9 +267,10 @@ where
             query.state.as_deref(),
         )
     })?;
-    let session = match query.prompt.as_deref() {
-        Some("login") => None,
-        _ => get_session(&state, &request).await?,
+    let session = if query.has_prompt("login") {
+        None
+    } else {
+        get_session(&state, &request).await?
     };
     let Some(Session { token, credentials }) = session else {
         let comes_from_other_site = request

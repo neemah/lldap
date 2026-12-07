@@ -8,6 +8,9 @@ use serde_json::{Map, Value, json};
 pub const MAX_RESPONSE_SIZE: usize = 100_000;
 /// Room for the counters around the rows.
 const ENVELOPE_SIZE: usize = 500;
+/// For the tools that have this argument.
+pub const WITHOUT_ATTRIBUTES: &str =
+    "The attributes are too large for an answer. Set include_attributes to false.";
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 500;
 
@@ -89,21 +92,15 @@ pub fn paginate<T>(
 /// Returns what is left for the rows. At least half of the answer, so that pages aren't tiny.
 fn check_size(header_size: usize) -> ToolResult<usize> {
     if header_size > MAX_RESPONSE_SIZE / 2 {
-        return Err(too_large());
+        return Err(ToolError::Invalid(WITHOUT_ATTRIBUTES.to_owned()));
     }
     Ok(MAX_RESPONSE_SIZE - header_size)
 }
 
-fn too_large() -> ToolError {
-    ToolError::Invalid(
-        "The attributes are too large for an answer. Set include_attributes to false.".to_owned(),
-    )
-}
-
-/// For an answer that cannot be split.
-pub fn single(value: Value) -> ToolResult<Value> {
+/// For an answer that cannot be split. `too_large` tells the caller what to do if it doesn't fit.
+pub fn single(value: Value, too_large: &str) -> ToolResult<Value> {
     if value.to_string().len() > MAX_RESPONSE_SIZE {
-        return Err(too_large());
+        return Err(ToolError::Invalid(too_large.to_owned()));
     }
     Ok(value)
 }

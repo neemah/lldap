@@ -3,7 +3,7 @@
 
 use super::{
     directory::{Directory, ToolError, ToolResult},
-    response::{NoArguments, Page, default_limit, paginate, single},
+    response::{NoArguments, Page, WITHOUT_ATTRIBUTES, default_limit, paginate, single},
 };
 use crate::oauth::protocol::Scope;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -357,7 +357,10 @@ async fn get_current_user<Backend: BackendHandler>(
         "can_read_whole_directory".into(),
         json!(directory.can_read_all()),
     );
-    single(result.into())
+    single(
+        result.into(),
+        "The attributes are too large for an answer. Call get_user with this user and include_attributes set to false.",
+    )
 }
 
 fn matches(search: &str, fields: &[Option<&str>]) -> bool {
@@ -432,7 +435,10 @@ async fn get_user<Backend: BackendHandler>(
     let (user, groups) = directory
         .user_details(&UserId::new(&arguments.user_id))
         .await?;
-    let result = single(render_user(&user, &groups, schema, arguments.include_attributes).into())?;
+    let result = single(
+        render_user(&user, &groups, schema, arguments.include_attributes).into(),
+        WITHOUT_ATTRIBUTES,
+    )?;
     let mut content = vec![ContentBlock::text(result.to_string())];
     if arguments.include_photos {
         let images: Vec<_> = visible(&user.attributes, schema)
@@ -568,10 +574,11 @@ async fn get_schema<Backend: BackendHandler>(directory: &Directory<Backend>) -> 
     let classes = |classes: &[lldap_domain::types::LdapObjectClass]| -> Value {
         classes.iter().map(|c| json!(c.as_str())).collect()
     };
-    single(json!({
+    let result = json!({
         "user_attributes": render_schema(&schema.user_attributes),
         "group_attributes": render_schema(&schema.group_attributes),
         "extra_user_object_classes": classes(&schema.extra_user_object_classes),
         "extra_group_object_classes": classes(&schema.extra_group_object_classes),
-    }))
+    });
+    single(result, "The schema is too large for an answer.")
 }

@@ -605,7 +605,8 @@ async fn untrusted_redirect_stays_here() {
         (client_id.as_str(), "https://evil.example.org/callback"),
         (client_id.as_str(), "http://localhost:33418/callback/"),
         (client_id.as_str(), "http://localhost:33418/callback?a=b"),
-        (client_id.as_str(), "http://localhost:1/callback"),
+        (client_id.as_str(), "http://localhost:1/other"),
+        (client_id.as_str(), "http://127.0.0.1:33418/callback"),
         ("unknown", REDIRECT_URI),
     ] {
         let query = authorize_query(client_id, &[("redirect_uri", Some(redirect_uri))]);
@@ -613,6 +614,26 @@ async fn untrusted_redirect_stays_here() {
         assert_eq!(response.status, StatusCode::BAD_REQUEST, "{redirect_uri}");
         assert!(!response.headers.contains_key("location"));
     }
+}
+
+#[actix_web::test]
+async fn local_client_on_another_port() {
+    let server = TestServer::new().await;
+    server.add_user("bob", None).await;
+    let client_id = server.register().await;
+    let session = server.login(&client_id, "bob").await;
+    let redirect_uri = "http://localhost:50123/callback";
+    let query = authorize_query(&client_id, &[("redirect_uri", Some(redirect_uri))]);
+    let page = server.authorize(&query, Some(&session)).await;
+    assert!(page.body.contains("<strong>localhost:50123</strong>"));
+    let response = server
+        .decide(&page.request_field(), &session, "approve")
+        .await;
+    assert!(response.location().as_str().starts_with(redirect_uri));
+    let code = response.location_parameter("code").unwrap();
+
+    let form = with(code_form(&client_id, &code), "redirect_uri", redirect_uri);
+    tokens(&server.token(&form).await);
 }
 
 #[actix_web::test]
@@ -633,6 +654,7 @@ async fn invalid_authorization_requests() {
             ("resource", Some("https://other.example.com/mcp")),
             "invalid_target",
         ),
+        (("prompt", Some("none")), "interaction_required"),
     ] {
         let response = server
             .authorize(&authorize_query(&client_id, &[change]), None)
@@ -693,10 +715,12 @@ async fn consent() {
     assert_eq!(server.connections(&bob).await.len(), 1);
 
     // `prompt=login` is how the user switches to another account.
-    let query = authorize_query(&client_id, &[("prompt", Some("login"))]);
-    let page = server.authorize(&query, Some(&bob)).await;
-    assert!(page.body.contains("type=\"password\""));
-    assert!(!page.request_field().contains("prompt"));
+    for prompt in ["login", "login consent"] {
+        let query = authorize_query(&client_id, &[("prompt", Some(prompt))]);
+        let page = server.authorize(&query, Some(&bob)).await;
+        assert!(page.body.contains("type=\"password\""));
+        assert!(!page.request_field().contains("prompt"));
+    }
 }
 
 #[actix_web::test]

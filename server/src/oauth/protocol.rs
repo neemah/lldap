@@ -181,6 +181,26 @@ pub fn is_allowed_redirect_uri(value: &str) -> bool {
         && (url.scheme() == "https" || (url.scheme() == "http" && is_loopback(&url)))
 }
 
+/// Whether a client that registered `registered` may return to `requested`. They must be the same,
+/// except for the port of a client on the user's own machine, which takes a free one each time
+/// (RFC 8252, section 7.3).
+pub fn is_same_redirect_uri(registered: &str, requested: &str) -> bool {
+    if registered == requested {
+        return true;
+    }
+    let without_port = |value: &str| {
+        let mut url = Url::parse(value).ok()?;
+        if url.scheme() != "http" || !is_loopback(&url) {
+            return None;
+        }
+        url.set_port(None).ok()?;
+        Some(url)
+    };
+    is_allowed_redirect_uri(requested)
+        && without_port(registered)
+            .is_some_and(|registered| without_port(requested) == Some(registered))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +256,75 @@ mod tests {
         }
         let long = format!("https://example.com/{}", "a".repeat(2048));
         assert!(!is_allowed_redirect_uri(&long));
+    }
+
+    #[test]
+    fn test_same_redirect_uri() {
+        for (registered, requested) in [
+            (
+                "https://example.com/callback",
+                "https://example.com/callback",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://localhost:5678/callback",
+            ),
+            (
+                "http://localhost/callback",
+                "http://localhost:5678/callback",
+            ),
+            (
+                "http://127.0.0.1:1234/callback?a=b",
+                "http://127.0.0.1/callback?a=b",
+            ),
+            ("http://[::1]:1234/callback", "http://[::1]:5678/callback"),
+        ] {
+            assert!(is_same_redirect_uri(registered, requested), "{requested}");
+        }
+        for (registered, requested) in [
+            (
+                "https://example.com/callback",
+                "https://example.com:8443/callback",
+            ),
+            (
+                "https://localhost:1234/callback",
+                "https://localhost:5678/callback",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "https://localhost:1234/callback",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://127.0.0.1:1234/callback",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://localhost:5678/other",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://localhost:5678/callback?a=b",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://localhost:5678/callback#a",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://user@localhost:5678/callback",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://localhost:1234@example.com/callback",
+            ),
+            (
+                "http://localhost:1234/callback",
+                "http://localhost.example.com:1234/callback",
+            ),
+        ] {
+            assert!(!is_same_redirect_uri(registered, requested), "{requested}");
+        }
     }
 
     #[test]
