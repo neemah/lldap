@@ -9,7 +9,9 @@ From 1.0.0, the versions are those of lldap-modern. Each release says which LLDA
 version it is based on. The releases up to 0.6.4 are those of the original
 [LLDAP](https://github.com/lldap/lldap).
 
-## [Unreleased]
+## [1.1.0] 2026-12-07
+
+Based on LLDAP 0.6.4. The database is the same as in 1.0.0.
 
 ### Changed
 
