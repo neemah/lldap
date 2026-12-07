@@ -163,6 +163,9 @@ fn log_rejection<Backend>(server: &McpServer<Backend>, status: StatusCode, body:
         Some(ErrorCode::INVALID_REQUEST) => "invalid request",
         Some(ErrorCode::METHOD_NOT_FOUND) => "unknown method",
         Some(ErrorCode::INVALID_PARAMS) => "invalid parameters",
+        Some(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION) => "unsupported protocol version",
+        Some(ErrorCode::HEADER_MISMATCH) => "headers differ from the body",
+        Some(ErrorCode::INTERNAL_ERROR) => "internal error",
         Some(_) => "protocol error",
         None => "HTTP error",
     };

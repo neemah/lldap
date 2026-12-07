@@ -23,8 +23,16 @@ Or with environment variables:
 ```sh
 LLDAP_HTTP_URL=https://ldap.example.com
 LLDAP_MCP_OPTIONS__ENABLED=true
-# A list, with the brackets and the quotes. Only needed behind a reverse proxy.
+# Only needed behind a reverse proxy.
 LLDAP_MCP_OPTIONS__TRUSTED_PROXIES='["10.0.0.0/8"]'
+```
+
+The value of the last one is `["10.0.0.0/8"]`, the quotes around it are for the shell. In a list under
+`environment` in Docker Compose, leave them out:
+
+```yaml
+environment:
+  - LLDAP_MCP_OPTIONS__TRUSTED_PROXIES=["10.0.0.0/8"]
 ```
 
 `http_url` must be the address that browsers and clients use. LLDAP puts it in the OAuth metadata and

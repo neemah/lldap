@@ -558,4 +558,37 @@ async fn response_size() {
     let arguments = json!({ "group_id": group.0, "include_attributes": false });
     let result = client.success("get_group", arguments).await;
     assert_eq!(ids(&result["members"]), ["admin"]);
+
+    server
+        .handler
+        .add_user_attribute(attribute_request("notes", AttributeType::String, true))
+        .await
+        .unwrap();
+    let set_large = async |name: &str| {
+        server
+            .handler
+            .update_user(UpdateUserRequest {
+                user_id: UserId::new("admin"),
+                insert_attributes: vec![Attribute {
+                    name: name.into(),
+                    value: "x".repeat(MAX_RESPONSE_SIZE).into(),
+                }],
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    };
+    set_large("notes").await;
+    let error = client
+        .error("get_user", json!({ "user_id": "admin" }))
+        .await;
+    assert!(error.contains("include_attributes"), "{error}");
+    let arguments = json!({ "user_id": "admin", "include_attributes": false });
+    client.success("get_user", arguments.clone()).await;
+    // This one is not a custom attribute, so there is nothing to leave out.
+    set_large("first_name").await;
+    for (tool, arguments) in [("get_user", arguments), ("get_current_user", json!({}))] {
+        let error = client.error(tool, arguments).await;
+        assert!(!error.contains("include_attributes"), "{error}");
+    }
 }

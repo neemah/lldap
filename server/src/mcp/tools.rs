@@ -106,6 +106,9 @@ struct GetGroupArguments {
     offset: u32,
 }
 
+const USER_TOO_LARGE: &str =
+    "The user is too large for an answer, even without the custom attributes.";
+
 fn enabled() -> bool {
     true
 }
@@ -357,10 +360,7 @@ async fn get_current_user<Backend: BackendHandler>(
         "can_read_whole_directory".into(),
         json!(directory.can_read_all()),
     );
-    single(
-        result.into(),
-        "The attributes are too large for an answer. Call get_user with this user and include_attributes set to false.",
-    )
+    single(result.into(), USER_TOO_LARGE)
 }
 
 fn matches(search: &str, fields: &[Option<&str>]) -> bool {
@@ -437,7 +437,11 @@ async fn get_user<Backend: BackendHandler>(
         .await?;
     let result = single(
         render_user(&user, &groups, schema, arguments.include_attributes).into(),
-        WITHOUT_ATTRIBUTES,
+        if arguments.include_attributes {
+            WITHOUT_ATTRIBUTES
+        } else {
+            USER_TOO_LARGE
+        },
     )?;
     let mut content = vec![ContentBlock::text(result.to_string())];
     if arguments.include_photos {
