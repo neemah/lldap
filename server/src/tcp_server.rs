@@ -8,7 +8,12 @@ use actix_files::Files;
 use actix_http::{HttpServiceBuilder, header};
 use actix_server::ServerBuilder;
 use actix_service::map_config;
-use actix_web::{App, HttpResponse, Responder, dev::AppConfig, guard, web};
+use actix_web::{
+    App, HttpResponse, Responder,
+    body::MessageBody,
+    dev::{AppConfig, ServiceRequest, ServiceResponse},
+    guard, middleware, web,
+};
 use anyhow::{Context, Result};
 use hmac::Hmac;
 use lldap_access_control::{AccessControlledBackendHandler, ReadonlyBackendHandler};
@@ -33,7 +38,23 @@ async fn index<Backend>(data: web::Data<AppState<Backend>>) -> actix_web::Result
 
     Ok(file
         .customize()
-        .insert_header((header::CONTENT_TYPE, "text/html; charset=utf-8")))
+        .insert_header((header::CONTENT_TYPE, "text/html; charset=utf-8"))
+        // The index refers to the other files by hash: always check that it's up to date.
+        .insert_header((header::CACHE_CONTROL, "no-cache")))
+}
+
+async fn cache_forever(
+    request: ServiceRequest,
+    next: middleware::Next<impl MessageBody>,
+) -> actix_web::Result<ServiceResponse<impl MessageBody>> {
+    let mut response = next.call(request).await?;
+    if response.status().is_success() {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    Ok(response)
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -72,38 +93,6 @@ pub(crate) fn error_to_http_response(error: TcpError) -> HttpResponse {
         TcpError::UnauthorizedError(_) => HttpResponse::Unauthorized(),
     }
     .body(error.to_string())
-}
-
-async fn main_js_handler<Backend>(
-    data: web::Data<AppState<Backend>>,
-) -> actix_web::Result<impl Responder> {
-    let mut file = std::fs::read_to_string(data.assets_path.join("static/main.js"))?;
-
-    if data.server_url.path() != "/" {
-        file = file.replace("/pkg/", format!("{}/pkg/", data.server_url.path()).as_str());
-    }
-
-    Ok(file
-        .customize()
-        .insert_header((header::CONTENT_TYPE, "text/javascript")))
-}
-
-async fn wasm_handler<Backend>(
-    data: web::Data<AppState<Backend>>,
-) -> actix_web::Result<impl Responder> {
-    Ok(actix_files::NamedFile::open_async(data.assets_path.join("pkg/lldap_app_bg.wasm")).await?)
-}
-
-async fn wasm_handler_compressed<Backend>(
-    data: web::Data<AppState<Backend>>,
-) -> actix_web::Result<impl Responder> {
-    Ok(
-        actix_files::NamedFile::open_async(data.assets_path.join("pkg/lldap_app_bg.wasm.gz"))
-            .await?
-            .customize()
-            .insert_header(header::ContentEncoding::Gzip)
-            .insert_header((header::CONTENT_TYPE, "application/wasm")),
-    )
 }
 
 async fn get_settings<Backend>(data: web::Data<AppState<Backend>>) -> HttpResponse {
@@ -147,23 +136,18 @@ fn http_config<Backend>(
             .wrap(auth_service::CookieToHeaderTranslatorFactory)
             .configure(crate::graphql_server::configure_endpoint::<Backend>),
     )
+    // Serve the compiled frontend. The file names contain a hash of their content, so they can be
+    // cached forever.
     .service(
-        web::resource("/pkg/lldap_app_bg.wasm.gz")
-            .route(web::route().to(wasm_handler_compressed::<Backend>)),
+        web::scope("/static")
+            .wrap(middleware::Compress::default())
+            .wrap(middleware::from_fn(cache_forever))
+            .service(
+                // Don't fall back to the index: it would be cached under the name of the file.
+                Files::new("", assets_path.join("static"))
+                    .default_handler(web::to(HttpResponse::NotFound)),
+            ),
     )
-    .service(
-        web::resource("/pkg/lldap_app_bg.wasm").route(web::route().to(wasm_handler::<Backend>)),
-    )
-    .service(web::resource("/static/main.js").route(web::route().to(main_js_handler::<Backend>)))
-    // Serve the /pkg path with the compiled WASM app.
-    .service(Files::new("/pkg", assets_path.join("pkg")))
-    // Serve static files
-    .service(Files::new("/static", assets_path.join("static")))
-    // Serve static fonts
-    .service(Files::new(
-        "/static/fonts",
-        assets_path.join("static/fonts"),
-    ))
     // Default to serve index.html for unknown routes, to support routing.
     .default_service(web::route().guard(guard::Get()).to(index::<Backend>));
 }

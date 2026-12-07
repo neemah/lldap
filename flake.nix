@@ -42,6 +42,7 @@
           # Rust toolchain and tools
           rustToolchain
           wasm-pack
+          nodejs_24
 
           # Build tools
           pkg-config
@@ -96,7 +97,7 @@
               echo "  cargo test --workspace     - Run tests"
               echo "  cargo clippy --tests --workspace -- -D warnings - Run linting"
               echo "  cargo fmt --check --all    - Check formatting"
-              echo "  ./app/build.sh              - Build frontend WASM"
+              echo "  ./app/build.sh              - Build the web UI"
               echo "  ./export_schema.sh          - Export GraphQL schema"
               echo "==============================================="
               echo ""

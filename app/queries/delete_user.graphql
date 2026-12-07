@@ -1,5 +1,0 @@
-mutation DeleteUserQuery($user: String!) {
-  deleteUser(userId: $user) {
-    ok
-  }
-}

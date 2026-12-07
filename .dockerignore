@@ -7,8 +7,10 @@
 # Don't track cargo generated files
 target/*
 
-# Don't track the generated JS
-app/pkg/*
+# Don't track the generated web UI
+app/dist
+app/opaque/pkg
+app/src/gql
 
 # Don't track changes to the Dockerfile, triggering a rebuild without cache
 Dockerfile
@@ -22,10 +24,7 @@ README.md
 docs/*
 example_configs/*
 
-# Output of `npm install rollup`
-node_modules/*
-package-lock.json
-package.json
+**/node_modules
 
 # Pre-build binaries
 *.tar.gz
