@@ -18,6 +18,12 @@ RUN apt update && \
     apt install -y --no-install-recommends libssl-dev musl-dev make perl curl gzip && \
     rm -rf /var/lib/apt/lists/*
 
+# For the web UI
+COPY --from=node:24-trixie-slim /usr/local/bin/node /usr/local/bin/
+COPY --from=node:24-trixie-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
 RUN RUSTFLAGS=-Ctarget-feature=-crt-static cargo install wasm-pack \
     && rustup target add wasm32-unknown-unknown
 

@@ -1,5 +1,10 @@
 # Installing LLDAP
 
+> [!NOTE]
+> The `lldap/lldap` images, the Kubernetes and TrueNAS setups and the packages
+> below install the original LLDAP. To run lldap-modern,
+> [build the image](../README.md#installation) or build [from source](#from-source).
+
 - [With Docker](#with-docker)
 - [With Podman](#with-podman)
 - [With Kubernetes](#with-kubernetes)
@@ -391,7 +396,10 @@ just run `cargo run -- run` to run the server.
 #### Frontend
 
 To bring up the server, you'll need to compile the frontend. In addition to
-`cargo`, you'll need WASM-pack, which can be installed by running `cargo install wasm-pack`.
+`cargo`, you'll need:
+
+- WASM-pack: `cargo install wasm-pack`
+- [Node.js](https://nodejs.org) 24 or later
 
 Then you can build the frontend files with
 
@@ -399,8 +407,22 @@ Then you can build the frontend files with
 ./app/build.sh
 ```
 
-(you'll need to run this after every front-end change to update the WASM
-package served).
+The result is in `app/dist`. Tell the server to use it:
+
+```shell
+LLDAP_ASSETS_PATH=app/dist cargo run -- run
+```
+
+To work on the frontend, run the build once, start the server, then start the
+development server of the frontend. It reloads the page after every change, and
+forwards the API calls to `http://localhost:17170` (or to `LLDAP_DEV_BACKEND`):
+
+```shell
+cd app
+npm run dev
+```
+
+`npm test` runs the tests.
 
 The default config is in `src/infra/configuration.rs`, but you can override it
 by creating an `lldap_config.toml`, setting environment variables or passing
@@ -427,7 +449,6 @@ cross build --target=armv7-unknown-linux-musleabihf -p lldap --release
 device.)
 
 You can then get the compiled server binary in
-`target/armv7-unknown-linux-musleabihf/release/lldap` and the various needed files
-(`index.html`, `main.js`, `pkg` folder) in the `app` folder. Copy them to the
-Raspberry Pi (or other target), with the folder structure maintained (`app`
-files in an `app` folder next to the binary).
+`target/armv7-unknown-linux-musleabihf/release/lldap` and the frontend files in
+the `app/dist` folder. Copy them to the Raspberry Pi (or other target), with the
+content of `app/dist` in a folder named `app` next to the binary.

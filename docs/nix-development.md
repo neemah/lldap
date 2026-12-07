@@ -33,8 +33,8 @@ cargo clippy --tests --workspace -- -D warnings
 # Export GraphQL schema (if needed)
 ./export_schema.sh
 
-# Start development server
-cargo run -- run --config-file lldap_config.docker_template.toml
+# Start development server, with the web UI that was just built
+LLDAP_ASSETS_PATH=app/dist cargo run -- run --config-file lldap_config.docker_template.toml
 ```
 
 ## Building with Nix

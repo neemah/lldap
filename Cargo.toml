@@ -1,7 +1,7 @@
 [workspace]
 members = [
     "server",
-    "app",
+    "app/opaque",
     "migration-tool",
     "set-password",
     "crates/*",
@@ -21,7 +21,7 @@ rust-version = "1.91.0"
 [profile.release]
 lto = true
 
-[profile.release.package.lldap_app]
+[profile.release.package.lldap_frontend_opaque]
 opt-level = 's'
 
 [workspace.dependencies.anyhow]
