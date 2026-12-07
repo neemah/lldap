@@ -32,7 +32,7 @@
 ## administration.
 #http_port = 17170
 
-## The public URL of the server, for password reset links.
+## The public URL of the server, for password reset links and the MCP server.
 #http_url = "http://localhost"
 
 ## The path to the front-end assets (relative to the working directory).
@@ -169,7 +169,7 @@ key_seed = "RanD0m STR1ng"
 [mcp_options]
 ## Whether to enable the MCP server at /mcp, and the OAuth server that clients
 ## use to log in. "http_url" must be the public address of LLDAP.
-#enabled=false
+#enabled=true
 ## How many clients a single IP address can register in an hour. All the
 ## addresses together can register 10 times as many.
 #client_registrations_per_hour=20

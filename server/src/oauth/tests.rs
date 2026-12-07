@@ -507,6 +507,17 @@ async fn metadata() {
 }
 
 #[actix_web::test]
+async fn unusable_address() {
+    // Without the scheme, the name of the host is read as one.
+    let server = TestServer::with_config(|config| {
+        config.http_url.0 = Url::parse("ldap.example.com:17170").unwrap();
+    })
+    .await;
+    let response = server.call(TestRequest::get().uri("/mcp")).await;
+    assert_eq!(response.status, StatusCode::NOT_FOUND);
+}
+
+#[actix_web::test]
 async fn disabled() {
     let server = TestServer::with_config(|config| config.mcp_options.enabled = false).await;
     for path in [

@@ -86,7 +86,7 @@ impl std::default::Default for LdapsOptions {
 #[derive(Clone, Debug, Deserialize, Serialize, derive_builder::Builder)]
 #[builder(pattern = "owned")]
 pub struct McpOptions {
-    #[builder(default = "false")]
+    #[builder(default = "true")]
     pub enabled: bool,
     /// From a single address.
     #[builder(default = "20")]
@@ -772,13 +772,14 @@ mod tests {
             jail.clear_env();
             jail.set_env("LLDAP_KEY_SEED", "a123");
             jail.set_env("LLDAP_JWT_SECRET", "secret");
-            jail.set_env("LLDAP_MCP_OPTIONS__ENABLED", "true");
+            assert!(init(default_run_opts()).unwrap().mcp_options.enabled);
+            jail.set_env("LLDAP_MCP_OPTIONS__ENABLED", "false");
             jail.set_env(
                 "LLDAP_MCP_OPTIONS__TRUSTED_PROXIES",
                 r#"["127.0.0.1", "172.16.0.0/12", "fd00::/8"]"#,
             );
             let options = init(default_run_opts()).unwrap().mcp_options;
-            assert!(options.enabled);
+            assert!(!options.enabled);
             assert_eq!(
                 options.trusted_proxies,
                 ["127.0.0.1", "172.16.0.0/12", "fd00::/8"]
