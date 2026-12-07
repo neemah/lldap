@@ -1,5 +1,10 @@
 # Installing LLDAP
 
+> [!NOTE]
+> The `lldap/lldap` images, the Kubernetes and TrueNAS setups and the packages
+> below install the original LLDAP. To run lldap-modern,
+> [build the image](../README.md#installation) or build [from source](#from-source).
+
 - [With Docker](#with-docker)
 - [With Podman](#with-podman)
 - [With Kubernetes](#with-kubernetes)
