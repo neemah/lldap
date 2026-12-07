@@ -108,6 +108,7 @@ jobs:
       - name: Aggregate reports
         run: cargo llvm-cov --no-run --lcov --output-path lcov.info
       - name: Upload coverage to Codecov (main)
+        if: github.repository == 'lldap/lldap'
         uses: codecov/codecov-action@v6
         with:
           files: lcov.info
