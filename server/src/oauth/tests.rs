@@ -869,10 +869,11 @@ async fn replaced_refresh_token() {
         .await;
     assert!(server.is_valid(&late.access).await);
     assert_invalid_grant(&server.refresh(&client_id, &first.refresh).await);
+    // The other windows of the client stay connected.
     for token in [&first.access, &second.access, &late.access] {
-        assert!(!server.is_valid(token).await);
+        assert!(server.is_valid(token).await);
     }
-    assert_invalid_grant(&server.refresh(&client_id, &late.refresh).await);
+    tokens(&server.refresh(&client_id, &late.refresh).await);
 }
 
 #[actix_web::test]

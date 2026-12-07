@@ -145,7 +145,7 @@ don't work here.
 | --- | --- |
 | Access token | 1 hour |
 | Refresh token | 30 days, and each refresh gives a new one. So a connection ends 30 days after its last refresh. |
-| Replaced refresh token | Gives another new pair for 1 hour, so that several windows of a client that share it all keep working. After that, using it revokes the whole connection, since it may be a stolen copy. |
+| Replaced refresh token | Gives another new pair for 1 hour, so that several windows of a client that share it all keep working. After that it is refused, and the log has a warning. The connection stays, so a window that was idle for long doesn't disconnect the others. If you suspect a stolen token, revoke the connection. |
 | Authorization code | 10 minutes, once. A second use revokes the connection. |
 | Registered client | 7 days if nobody connects it, 90 days after the last refresh otherwise |
 
