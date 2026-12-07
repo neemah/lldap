@@ -14,6 +14,8 @@ mod jwt_sql_tables;
 mod ldap_server;
 mod logging;
 mod mail;
+mod mcp;
+mod oauth;
 mod sql_tcp_backend_handler;
 mod tcp_backend_handler;
 mod tcp_server;
@@ -226,9 +228,12 @@ async fn set_up_server(config: Configuration) -> Result<(ServerBuilder, Database
         actix_server::Server::build(),
     )
     .context("while binding the LDAP server")?;
-    let server_builder = tcp_server::build_tcp_server(&config, backend_handler, server_builder)
-        .await
-        .context("while binding the TCP server")?;
+    let oauth_service = oauth::OAuthService::from_config(&config, sql_pool.clone())
+        .context("while setting up the MCP server")?;
+    let server_builder =
+        tcp_server::build_tcp_server(&config, backend_handler, oauth_service, server_builder)
+            .await
+            .context("while binding the TCP server")?;
     // Run every hour.
     let scheduler = Scheduler::new("0 0 * * * * *", sql_pool.clone());
     scheduler.start();

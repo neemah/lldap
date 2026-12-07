@@ -85,6 +85,25 @@ impl std::default::Default for LdapsOptions {
 
 #[derive(Clone, Debug, Deserialize, Serialize, derive_builder::Builder)]
 #[builder(pattern = "owned")]
+pub struct McpOptions {
+    #[builder(default = "false")]
+    pub enabled: bool,
+    /// From a single address.
+    #[builder(default = "20")]
+    pub client_registrations_per_hour: u32,
+    /// Addresses or networks whose X-Forwarded-For header is believed.
+    #[builder(default)]
+    pub trusted_proxies: Vec<String>,
+}
+
+impl std::default::Default for McpOptions {
+    fn default() -> Self {
+        McpOptionsBuilder::default().build().unwrap()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, derive_builder::Builder)]
+#[builder(pattern = "owned")]
 pub struct AdvancedOptions {
     /// The number of threads that handle the HTTP, LDAP and LDAPS connections.
     /// Each thread runs a single-threaded async runtime.
@@ -164,6 +183,8 @@ pub struct Configuration {
     pub ldaps_options: LdapsOptions,
     #[builder(default)]
     pub advanced: AdvancedOptions,
+    #[builder(default)]
+    pub mcp_options: McpOptions,
     #[builder(default = r#"HttpUrl(Url::parse("http://localhost").unwrap())"#)]
     pub http_url: HttpUrl,
     #[debug(skip)]

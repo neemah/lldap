@@ -117,6 +117,9 @@ scenario you can use the unofficial [LLDAP terraform provider in the terraform r
 LLDAP is also very scriptable, through its GraphQL API. See the
 [Scripting](docs/scripting.md) docs for more info.
 
+AI clients can read the directory on behalf of a user through the built-in
+[MCP server](docs/mcp.md). It is disabled by default.
+
 ### Recommended architecture
 
 If you are using containers, a sample architecture could look like this:

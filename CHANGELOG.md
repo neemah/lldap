@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+ - MCP server at `/mcp`, with which AI clients can read the directory on behalf
+   of a user who logs in through OAuth. Disabled by default, see
+   [docs/mcp.md](docs/mcp.md).
+
 ## [0.6.4] 2026-12-05
 
 Security release, upgrading urgently is highly recommended.

@@ -5,6 +5,9 @@ pub mod groups;
 pub mod jwt_refresh_storage;
 pub mod jwt_storage;
 pub mod memberships;
+pub mod oauth_clients;
+pub mod oauth_grants;
+pub mod oauth_tokens;
 pub mod password_reset_tokens;
 pub mod users;
 
