@@ -1,49 +1,18 @@
-<h1 align="center">lldap - Light LDAP implementation for authentication</h1>
+<h1 align="center">lldap-modern</h1>
 
 <p align="center">
-<i style="font-size:24px">LDAP made easy.</i>
-</p>
-
-<p align="center">
-  <a href="https://github.com/lldap/lldap/actions/workflows/rust.yml?query=branch%3Amain">
-    <img
-      src="https://github.com/lldap/lldap/actions/workflows/rust.yml/badge.svg"
-      alt="Build"/>
-  </a>
-  <a href="https://discord.gg/h5PEdRMNyP">
-    <img alt="Discord" src="https://img.shields.io/discord/898492935446876200?label=discord&logo=discord" />
-  </a>
-
-  <a href="https://twitter.com/nitnelave1?ref_src=twsrc%5Etfw">
-    <img
-      src="https://img.shields.io/twitter/follow/nitnelave1?style=social"
-      alt="Twitter Follow"/>
-  </a>
-  <a href="https://github.com/rust-secure-code/safety-dance/">
-    <img
-      src="https://img.shields.io/badge/unsafe-forbidden-success.svg"
-      alt="Unsafe forbidden"/>
-  </a>
-  <a href="https://app.codecov.io/gh/lldap/lldap">
-    <img alt="Codecov" src="https://img.shields.io/codecov/c/github/lldap/lldap" />
-  </a>
-  <br/>
-  <a href="https://www.buymeacoffee.com/nitnelave" target="_blank">
-    <img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: 41px !important;width: 174px !important;box-shadow: 0px 3px 2px 0px rgba(190, 190, 190, 0.5) !important;-webkit-box-shadow: 0px 3px 2px 0px rgba(190, 190, 190, 0.5) !important;" >
-  </a>
+<i>A fork of <a href="https://github.com/lldap/lldap">LLDAP</a> with a modern web UI and an MCP server.</i>
 </p>
 
 > [!WARNING]
-> **Slowed development!** This project relies on a single maintainer, and life
-> is too busy right now. Expect PR reviews to take months, including for
-> non-critical security fixes.
+> **About 90% of the code added in this fork is written by AI. Use it at your
+> own risk.** This is an authentication server: review the changes, test them
+> and back up your database before you rely on it. There is no warranty and no
+> promise of support.
 
-> [!NOTE]
-> This is not a vibe-coded slop project, but LLM usage is not forbidden. See
-> the [FAQ](docs/faq.md#llm-usage).
-
-- [About](#about)
-- [Installation](docs/install.md)
+- [About this fork](#about-this-fork)
+- [What LLDAP is](#what-lldap-is)
+- [Installation](#installation)
 - [Usage](#usage)
   - [Recommended architecture](#recommended-architecture)
 - [Client configuration](#client-configuration)
@@ -52,20 +21,29 @@
   - [Incompatible services](#incompatible-services)
 - [Frequently Asked Questions](#frequently-asked-questions)
 - [Contributions](#contributions)
+- [Credits and license](#credits-and-license)
 
-## About
+## About this fork
+
+The fork has two goals:
+
+- **A better web UI.** A redesigned interface for managing users, groups and
+  attributes, built with React and shadcn/ui.
+- **An MCP server.** AI clients connect over OAuth and read the directory with
+  the permissions of the user who signed in.
+
+Both are in development: see the
+[open pull requests](https://github.com/neemah/lldap-modern/pulls).
+
+If you want a stable server with ready-made packages and a community around it,
+use the [original LLDAP](https://github.com/lldap/lldap).
+
+## What LLDAP is
 
 This project is a lightweight authentication server that provides an
 opinionated, simplified LDAP interface for authentication. It integrates with
 many backends, from KeyCloak to Authelia to Nextcloud and
 [more](#known-compatible-services)!
-
-<img
-  src="https://raw.githubusercontent.com/lldap/lldap/master/screenshot.png"
-  alt="Screenshot of the user list page"
-  width="50%"
-  align="right"
-/>
 
 It comes with a frontend that makes user management easy, and allows users to
 edit their own details or reset their password by email.
@@ -92,9 +70,25 @@ MySQL/MariaDB or PostgreSQL.
 
 ## Installation
 
-It's possible to install lldap from OCI images ([docker](docs/install.md#with-docker)/[podman](docs/install.md#with-podman)), from [Kubernetes](docs/install.md#with-kubernetes), [TrueNAS](docs/install.md#truenas-scale), or from [a regular distribution package manager](docs/install.md#from-a-package-repository) (Archlinux, Debian, CentOS, Fedora, OpenSuse, Ubuntu, FreeBSD).
+This fork has no packages for Linux distributions, FreeBSD or TrueNAS, and no
+public container images. Build it yourself.
 
-Building [from source](docs/install.md#from-source) and [cross-compiling](docs/install.md#cross-compilation) to a different hardware architecture is also supported.
+With Docker:
+
+```shell
+git clone https://github.com/neemah/lldap-modern.git
+cd lldap-modern
+docker build -t lldap-modern .
+```
+
+Then follow the [Docker guide](docs/install.md#with-docker), replacing the
+`lldap/lldap` image with `lldap-modern`.
+
+You can also build [from source](docs/install.md#from-source) or
+[cross-compile](docs/install.md#cross-compilation) for another architecture.
+
+The `lldap/lldap` images and the packages listed in the installation docs
+contain the original LLDAP, without the changes of this fork.
 
 ## Usage
 
@@ -149,9 +143,8 @@ If you are using containers, a sample architecture could look like this:
 
 Most services that can use LDAP as an authentication provider should work out
 of the box. For new services, it's possible that they require a bit of tweaking
-on LLDAP's side to make things work. In that case, just create an issue with
-the relevant details (logs of the service, LLDAP logs with `verbose=true` in
-the config).
+on LLDAP's side to make things work. LLDAP logs with `verbose=true` in the
+config help to find out what is missing.
 
 Some specific clients have been tested to work and come with sample
 configuration files, or guides. See the [`example_configs`](example_configs/README.md)
@@ -188,8 +181,7 @@ administration access to many services. To prevent privilege escalation users in
 Though we try to be maximally compatible, not every feature is supported; LLDAP
 is not a fully-featured LDAP server, intentionally so.
 
-LDAP browsing tools are generally not supported, though they could be. If you
-need to use one but it behaves weirdly, please file a bug.
+LDAP browsing tools are generally not supported, though they could be.
 
 Some services use features that are not implemented, or require specific
 attributes. You can try to create those attributes (see custom attributes in
@@ -206,29 +198,35 @@ service that seems definitely incompatible with LLDAP.
 
 ## Frequently Asked Questions
 
-- [I can't login](docs/faq.md#i-cant-log-in)
-- [LLM usage](docs/faq.md#llm-usage)
-- [Discord Integration](docs/faq.md#discord-integration)
+The [FAQ](docs/faq.md) comes from the original project. Its technical answers
+apply here too:
+
+- [I can't log in](docs/faq.md#i-cant-log-in)
 - [Migrating from SQLite](docs/faq.md#migrating-from-sqlite)
-- How does lldap compare [with OpenLDAP](docs/faq.md#how-does-lldap-compare-with-openldap)? [With FreeIPA](docs/faq.md#how-does-lldap-compare-with-freeipa)? [With Kanidm](docs/faq.md#how-does-lldap-compare-with-kanidm)?
-- [Does lldap support vhosts?](docs/faq.md#does-lldap-support-vhosts)
-- [Does lldap provide commercial support contracts?](docs/faq.md#does-lldap-provide-commercial-support-contracts)
-- [Can I make a donation to fund development?](docs/faq.md#can-i-make-a-donation-to-fund-development)
-- [Is lldap sustainable? Can we depend on it for our infrastructure?](docs/faq.md#is-lldap-sustainable-can-we-depend-on-it-for-our-infrastructure)
+- How does LLDAP compare [with OpenLDAP](docs/faq.md#how-does-lldap-compare-with-openldap)? [With FreeIPA](docs/faq.md#how-does-lldap-compare-with-freeipa)? [With Kanidm](docs/faq.md#how-does-lldap-compare-with-kanidm)?
+- [Does LLDAP support vhosts?](docs/faq.md#does-lldap-support-vhosts)
+
+Its answers about LLM usage, support, donations and sustainability describe the
+original project, not this fork.
 
 ## Contributions
 
-Contributions are welcome! Feel free to file a bug or request a feature. You
-can also open a PR, but unless it is very simple or addresses an issue that has
-been accepted by a maintainer, make sure you reach out for an informal design
-review first so we can agree on the plan.
+Pull requests are welcome, including ones written with AI. Describe what you
+changed and how you tested it.
 
-We don't have a code of conduct, just be respectful and remember that it's just
-normal people doing this for free on their free time.
+Run `cargo fmt` from the root before creating the PR. If you change the GraphQL
+interface, regenerate the schema by running `./export_schema.sh`.
 
-Make sure that you run `cargo fmt` from the root before creating the PR. And if
-you change the GraphQL interface, you'll need to regenerate the schema by
-running `./export_schema.sh`.
+Please don't report problems of this fork to the maintainers of the original
+project. If you can reproduce a problem in the original LLDAP, report it
+[there](https://github.com/lldap/lldap/issues).
 
-Join our [Discord server](https://discord.gg/h5PEdRMNyP) if you have any
-questions or just to chat!
+## Credits and license
+
+LLDAP was created by [nitnelave](https://github.com/nitnelave) and its
+[contributors](https://github.com/lldap/lldap/graphs/contributors). This fork
+is not affiliated with or endorsed by them. To support the original author, see
+[their page](https://www.buymeacoffee.com/nitnelave).
+
+Like the original, this fork is distributed under the
+[GNU GPL v3](LICENSE).
