@@ -1,7 +1,7 @@
 # Architecture
 
-The server is entirely written in Rust, using [actix](https://actix.rs) for the
-backend and [yew](https://yew.rs) for the frontend.
+The server is written in Rust, using [actix](https://actix.rs) for the
+backend. The frontend is written in TypeScript with [React](https://react.dev).
 
 Backend:
 * Listens on a port for LDAP protocol.
@@ -20,8 +20,13 @@ the HTTPS messages. LDAPS is supported.
 
 Frontend:
 * User management UI.
-* Written in Rust compiled to WASM as an SPA with the Yew library.
-* Based on components, with a React-like framework.
+* A single-page application written in TypeScript with React, styled with
+  [Tailwind CSS](https://tailwindcss.com) and the
+  [shadcn/ui](https://ui.shadcn.com) components, built by
+  [Vite](https://vite.dev).
+* The client side of OPAQUE is compiled from Rust to WASM, so that the browser
+  and the server run the same code.
+* Everything is bundled: the browser only talks to the LLDAP server.
 
 Data storage:
 * The data (users, groups, memberships, active JWTs, ...) is stored in SQL.
@@ -35,9 +40,13 @@ Data storage:
   interface between front and back-end. In particular, it contains the OPAQUE
   structures and the JWT format.
 * `app/`: The frontend.
-  * `src/components`: The elements containing the business and display logic of
-    the various pages and their components.
-  * `src/infra`: Various tools and utilities.
+  * `opaque/`: The WASM module for OPAQUE, a thin layer on top of `auth`.
+  * `src/pages/`: One file per page.
+  * `src/components/`: The elements shared by the pages. The generic ones, from
+    shadcn/ui, are in `src/components/ui/`.
+  * `src/lib/`: The logic: calls to the server, session, attributes...
+    `src/lib/queries.ts` contains the GraphQL queries. Their types are generated
+    from `schema.graphql` into `src/gql/`.
 * `server/`: The backend.
   * `src/domain/`: Domain-specific logic: users, groups, checking passwords...
   * `src/infra/`: API, both GraphQL and LDAP

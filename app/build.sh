@@ -1,17 +1,18 @@
 #! /bin/sh
+# Build the web UI into app/dist.
+set -eu
 
-cd $(dirname $0)
-if ! which wasm-pack > /dev/null 2>&1
-then
-  >&2 echo '`wasm-pack` not found. Try running `cargo install wasm-pack`'
-  exit 1
-fi
-if ! which gzip > /dev/null 2>&1
-then
-  >&2 echo '`gzip` not found.'
-  exit 1
-fi
+cd "$(dirname "$0")"
 
-wasm-pack build --target web --release
+for tool in wasm-pack npm; do
+  if ! command -v "$tool" > /dev/null 2>&1; then
+    >&2 echo "\`$tool\` not found. Building the web UI requires wasm-pack (\`cargo install wasm-pack\`) and Node.js."
+    exit 1
+  fi
+done
 
-gzip -9 -k -f pkg/lldap_app_bg.wasm
+# The OPAQUE client, compiled from the same Rust code as the server.
+wasm-pack build opaque --target web --release
+
+npm ci
+npm run build

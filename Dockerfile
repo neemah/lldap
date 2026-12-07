@@ -29,16 +29,25 @@ RUN cargo chef prepare --recipe-path /tmp/recipe.json
 # Build dependencies.
 FROM chef AS builder
 COPY --from=planner /tmp/recipe.json recipe.json
-RUN cargo chef cook --release -p lldap_app --target wasm32-unknown-unknown \
+RUN cargo chef cook --release -p lldap_frontend_opaque --target wasm32-unknown-unknown \
     && cargo chef cook --release -p lldap \
     && cargo chef cook --release -p lldap_migration_tool \
     && cargo chef cook --release -p lldap_set_password
 
-# Copy the source and build the app and server.
+# Copy the source and build the server and the WASM part of the web UI.
 COPY --chown=app:app . .
 RUN cargo build --release -p lldap -p lldap_migration_tool -p lldap_set_password \
-    # Build the frontend.
-    && ./app/build.sh
+    && wasm-pack build app/opaque --target web --release
+
+# Build the web UI.
+FROM node:24-alpine AS web
+WORKDIR /app/app
+COPY app/package.json app/package-lock.json ./
+RUN npm ci
+COPY schema.graphql /app/
+COPY app .
+COPY --from=builder /app/app/opaque/pkg opaque/pkg
+RUN npm run build
 
 # Final image
 FROM alpine:3.21
@@ -75,17 +84,13 @@ RUN set -eux; \
 
 WORKDIR /app
 
-COPY --from=builder /app/app/index_local.html app/index.html
-COPY --from=builder /app/app/static app/static
-COPY --from=builder /app/app/pkg app/pkg
+COPY --from=web /app/app/dist app
 COPY --from=builder /app/target/release/lldap /app/target/release/lldap_migration_tool /app/target/release/lldap_set_password ./
 COPY docker-entrypoint.sh lldap_config.docker_template.toml ./
 COPY scripts/bootstrap.sh ./
 
 RUN set -x \
     && apk add --no-cache bash tzdata 'ca-certificates>=20261020-r0' \
-    && for file in $(cat app/static/libraries.txt); do wget -P app/static "$file"; done \
-    && for file in $(cat app/static/fonts/fonts.txt); do wget -P app/static/fonts "$file"; done \
     && chmod a+r -R .
 
 # Same defaults as the published images, so that it also starts without a mounted volume.

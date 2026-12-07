@@ -29,8 +29,8 @@ env:
 ### CI Docs
 
 # build-ui , create/compile the web
-### install wasm
-### run app/build.sh
+### install wasm and node
+### run app/build.sh, then the tests
 ### upload artifacts
 
 # build-bin
@@ -56,7 +56,6 @@ env:
 
 # Create release artifacts
 ### Fetch artifacts
-### Clean up web artifact
 ### Setup folder structure
 ### Compress
 ### Upload
@@ -109,15 +108,21 @@ jobs:
         run: cargo install --locked wasm-pack || true
         env:
           RUSTFLAGS: ""
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - name: Build frontend
         run: ./app/build.sh
+      - name: Test frontend
+        run: npm --prefix app test
       - name: Check build path
-        run: ls -al app/
+        run: ls -al app/dist/
       - name: Upload ui artifacts
         uses: actions/upload-artifact@v7
         with:
           name: ui
-          path: app/
+          path: app/dist/
 
 
   build-bin:
@@ -716,16 +721,9 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: ui
-          path: web
-      - name: UI (web) artifacts cleanup
-        run: mkdir app && mv web/index_local.html app/index.html && mv web/static app/static && mv web/pkg app/pkg
-      - name: Fetch web components
-        run: |
-             sudo apt update
-             sudo apt install wget
-             for file in $(cat app/static/libraries.txt); do wget -P app/static "$file"; done
-             for file in $(cat app/static/fonts/fonts.txt); do wget -P app/static/fonts "$file"; done
-             chmod a+r -R .
+          path: app
+      - name: Make the files readable
+        run: chmod a+r -R .
 
       - name: Setup LLDAP dir for packing
         run: |
