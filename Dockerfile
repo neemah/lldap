@@ -53,34 +53,23 @@ RUN npm run build
 FROM alpine:3.21
 
 ENV GOSU_VERSION=1.14
-# Fetch gosu from git
+# Fetch gosu. curl is used because the wget from BusyBox can't download over HTTPS through a proxy.
+# The checksums are from SHA256SUMS of the gosu release: update them together with GOSU_VERSION.
 RUN set -eux; \
-        \
-        apk add --no-cache --virtual .gosu-deps \
-                'ca-certificates>=20261020-r0' \
-                dpkg \
-                gnupg \
-        ; \
-        \
-        dpkgArch="$(dpkg --print-architecture | awk -F- '{ print $NF }')"; \
-        wget -O /usr/local/bin/gosu "https://github.com/tianon/gosu/releases/download/$GOSU_VERSION/gosu-$dpkgArch"; \
-        wget -O /usr/local/bin/gosu.asc "https://github.com/tianon/gosu/releases/download/$GOSU_VERSION/gosu-$dpkgArch.asc"; \
-        \
-# verify the signature
-        export GNUPGHOME="$(mktemp -d)"; \
-        gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys B42F6819007F00F88E364FD4036A9C25BF357DD4; \
-        gpg --batch --verify /usr/local/bin/gosu.asc /usr/local/bin/gosu; \
-        command -v gpgconf && gpgconf --kill all || :; \
-        rm -rf "$GNUPGHOME" /usr/local/bin/gosu.asc; \
-        \
-# clean up fetch dependencies
+        apk add --no-cache --virtual .gosu-deps 'ca-certificates>=20261020-r0' curl; \
+        case "$(apk --print-arch)" in \
+                x86_64) gosuArch=amd64; gosuSha256=bd8be776e97ec2b911190a82d9ab3fa6c013ae6d3121eea3d0bfd5c82a0eaf8c ;; \
+                aarch64) gosuArch=arm64; gosuSha256=73244a858f5514a927a0f2510d533b4b57169b64d2aa3f9d98d92a7a7df80cea ;; \
+                armhf|armv7) gosuArch=armhf; gosuSha256=abb1489357358b443789571d52b5410258ddaca525ee7ac3ba0dd91d34484589 ;; \
+                *) echo "Unsupported architecture: $(apk --print-arch)" >&2; exit 1 ;; \
+        esac; \
+        curl --fail --silent --show-error --location --retry 5 --output /usr/local/bin/gosu \
+                "https://github.com/tianon/gosu/releases/download/$GOSU_VERSION/gosu-$gosuArch"; \
+        echo "$gosuSha256  /usr/local/bin/gosu" | sha256sum -c -; \
         apk del --no-network .gosu-deps; \
-        \
         chmod +x /usr/local/bin/gosu; \
-# verify that the binary works
         gosu --version; \
         gosu nobody true
-
 
 WORKDIR /app
 
