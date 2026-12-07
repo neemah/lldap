@@ -37,6 +37,8 @@ describe("attributeChanges", () => {
   it("is null when nothing changed, whatever the blank values", () => {
     const values = { mail: ["a@b.c"], phones: ["1", "", "2"], age: [] };
     expect(attributeChanges([mail, phones, age], original, values)).toBeNull();
+    // The email of a user who has none.
+    expect(attributeChanges([mail], { mail: [""] }, { mail: [""] })).toBeNull();
   });
 
   it("only contains what changed", () => {

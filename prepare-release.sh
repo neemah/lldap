@@ -14,6 +14,9 @@ cross build --target=armv7-unknown-linux-musleabihf -p lldap --release
 
 VERSION=$(git describe --tags)
 
+# What is left from the previous release would end up in this one.
+rm -rf /tmp/release/x86_64 /tmp/release/armv7
+
 mkdir -p /tmp/release/x86_64
 cp target/release/lldap /tmp/release/x86_64
 cp -R app/dist /tmp/release/x86_64/app

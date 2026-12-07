@@ -133,7 +133,9 @@ function AttributeField({
   error?: string;
 }) {
   const id = useId();
-  const { name, attributeType, isList } = attribute;
+  const { name, attributeType, isList, isHardcoded } = attribute;
+  // The label of a custom attribute differs from the name to use in LDAP.
+  const title = isHardcoded ? undefined : name;
   const label = attributeLabel(name);
   const described = {
     "aria-invalid": error ? true : undefined,
@@ -156,11 +158,17 @@ function AttributeField({
       aria-labelledby={isList ? `${id}-label` : undefined}
     >
       {isList ? (
-        <div id={`${id}-label`} className="text-sm leading-none font-medium">
+        <div
+          id={`${id}-label`}
+          title={title}
+          className="text-sm leading-none font-medium"
+        >
           {labelContent}
         </div>
       ) : (
-        <Label htmlFor={id}>{labelContent}</Label>
+        <Label htmlFor={id} title={title}>
+          {labelContent}
+        </Label>
       )}
       {isList ? (
         <>

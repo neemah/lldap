@@ -140,7 +140,7 @@ export function attributeChanges(
 ): { removeAttributes: string[]; insertAttributes: AttributeValue[] } | null {
   const changed = schema
     .map(({ name }) => ({ name, value: withoutBlanks(values[name]) }))
-    .filter(({ name, value }) => !sameValues(value, original[name] ?? []));
+    .filter(({ name, value }) => !sameValues(value, withoutBlanks(original[name])));
   if (changed.length === 0) return null;
   return {
     removeAttributes: changed.map(({ name }) => name),
