@@ -1,0 +1,78 @@
+name: Dockerfile
+
+# Checks that the image from the main Dockerfile builds, starts with PostgreSQL and lets a user log in.
+# It doesn't publish anything.
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths-ignore:
+      - 'docs/**'
+      - 'example_configs/**'
+  pull_request:
+    branches:
+      - 'main'
+    paths-ignore:
+      - 'docs/**'
+      - 'example_configs/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dockerfile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lldap
+          POSTGRES_PASSWORD: lldap
+          POSTGRES_DB: lldap
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lldap"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          push: false
+          tags: lldap:ci
+          cache-from: type=gha,scope=dockerfile
+          cache-to: type=gha,scope=dockerfile,mode=max
+      - name: Start LLDAP
+        run: |
+          docker run -d --name lldap --network host --memory 128m \
+            -e LLDAP_LDAP_BASE_DN=dc=example,dc=com \
+            -e LLDAP_JWT_SECRET=ci-only-jwt-secret-0123456789abcdef \
+            -e LLDAP_KEY_SEED=ci-only-seed \
+            -e LLDAP_LDAP_USER_PASS=ci-only-password \
+            -e LLDAP_DATABASE_URL=postgres://lldap:lldap@localhost/lldap \
+            lldap:ci
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors http://localhost:17170/health
+      - name: Check LDAP, the web page and the login
+        run: |
+          docker exec lldap /app/lldap healthcheck --config-file /data/lldap_config.toml
+          curl --fail --silent --show-error --output /dev/null http://localhost:17170/
+          curl --fail --silent --show-error --output /dev/null \
+            -H 'Content-Type: application/json' \
+            -d '{"username": "admin", "password": "ci-only-password"}' \
+            http://localhost:17170/auth/simple/login
+      - name: Show the log
+        if: failure()
+        run: docker logs lldap
