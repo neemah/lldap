@@ -33,7 +33,7 @@ The fork has two goals:
   the permissions of the user who signed in.
 
 Both are in development: see the
-[open pull requests](https://github.com/neemah/lldap/pulls).
+[open pull requests](https://github.com/neemah/lldap-modern/pulls).
 
 If you want a stable server with ready-made packages and a community around it,
 use the [original LLDAP](https://github.com/lldap/lldap).
@@ -76,8 +76,8 @@ public container images. Build it yourself.
 With Docker:
 
 ```shell
-git clone https://github.com/neemah/lldap.git
-cd lldap
+git clone https://github.com/neemah/lldap-modern.git
+cd lldap-modern
 docker build -t lldap-modern .
 ```
 
