@@ -88,6 +88,12 @@ RUN set -x \
     && for file in $(cat app/static/fonts/fonts.txt); do wget -P app/static/fonts "$file"; done \
     && chmod a+r -R .
 
+# Same defaults as the published images, so that it also starts without a mounted volume.
+ENV UID=1000
+ENV GID=1000
+RUN mkdir -p /data && chown "$UID:$GID" /data
+VOLUME ["/data"]
+
 ENV LDAP_PORT=3890
 ENV HTTP_PORT=17170
 
