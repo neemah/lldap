@@ -58,7 +58,7 @@ fn expired_reset_cookie(server_url: &url::Url) -> Cookie<'static> {
         .finish()
 }
 
-fn default_hash<T: Hash + ?Sized>(token: &T) -> u64 {
+pub(crate) fn default_hash<T: Hash + ?Sized>(token: &T) -> u64 {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::Hasher;
     let mut s = DefaultHasher::new();
@@ -422,7 +422,7 @@ where
 }
 
 #[instrument(skip_all, level = "debug")]
-async fn get_login_successful_response<Backend>(
+pub(crate) async fn get_login_successful_response<Backend>(
     data: &web::Data<AppState<Backend>>,
     name: &UserId,
 ) -> TcpResult<HttpResponse>

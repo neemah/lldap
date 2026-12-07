@@ -2,6 +2,7 @@ use crate::{
     auth_service,
     configuration::{Configuration, MailOptions},
     logging::CustomRootSpanBuilder,
+    mcp, oauth,
     tcp_backend_handler::*,
 };
 use actix_files::Files;
@@ -101,7 +102,7 @@ async fn get_settings<Backend>(data: web::Data<AppState<Backend>>) -> HttpRespon
     })
 }
 
-fn http_config<Backend>(
+pub(crate) fn http_config<Backend>(
     cfg: &mut web::ServiceConfig,
     backend_handler: Backend,
     jwt_secret: secstr::SecUtf8,
@@ -185,6 +186,7 @@ impl<Backend: LoginHandler> AppState<Backend> {
 pub async fn build_tcp_server<Backend>(
     config: &Configuration,
     backend_handler: Backend,
+    oauth_service: Option<oauth::OAuthService>,
     server_builder: ServerBuilder,
 ) -> Result<ServerBuilder>
 where
@@ -219,6 +221,7 @@ where
                 let server_url = server_url.clone();
                 let assets_path = assets_path.clone();
                 let mail_options = mail_options.clone();
+                let oauth_service = oauth_service.clone();
                 HttpServiceBuilder::default()
                     .finish(map_config(
                         App::new()
@@ -236,6 +239,10 @@ where
                                     assets_path,
                                     mail_options,
                                 )
+                            })
+                            .configure(move |cfg| {
+                                mcp::configure::<Backend>(cfg, oauth_service.is_some());
+                                oauth::configure::<Backend>(cfg, oauth_service);
                             }),
                         |_| AppConfig::default(),
                     ))

@@ -30,10 +30,8 @@ The fork has two goals:
 - **A better web UI.** A redesigned interface for managing users, groups and
   attributes, built with React and shadcn/ui.
 - **An MCP server.** AI clients connect over OAuth and read the directory with
-  the permissions of the user who signed in.
-
-Both are in development: see the
-[open pull requests](https://github.com/neemah/lldap-modern/pulls).
+  the permissions of the user who signed in. It is disabled by default: see
+  [how to enable it](docs/mcp.md).
 
 If you want a stable server with ready-made packages and a community around it,
 use the [original LLDAP](https://github.com/lldap/lldap).
@@ -110,6 +108,9 @@ scenario you can use the unofficial [LLDAP terraform provider in the terraform r
 
 LLDAP is also very scriptable, through its GraphQL API. See the
 [Scripting](docs/scripting.md) docs for more info.
+
+AI clients can read the directory on behalf of a user through the built-in
+[MCP server](docs/mcp.md). It is disabled by default.
 
 ### Recommended architecture
 

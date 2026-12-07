@@ -1,0 +1,169 @@
+# MCP server
+
+LLDAP can serve the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp`. An AI
+client, such as Claude Code, connects to it on behalf of an LLDAP user and reads users, groups and
+the attribute schema. It cannot change anything.
+
+The user logs in with their LLDAP password in the browser and allows the connection. The client never
+sees the password: it gets tokens that only work for `/mcp`.
+
+## Enable it
+
+The server is disabled by default. In `lldap_config.toml`:
+
+```toml
+http_url = "https://ldap.example.com"
+
+[mcp_options]
+enabled = true
+```
+
+Or with environment variables:
+
+```sh
+LLDAP_HTTP_URL=https://ldap.example.com
+LLDAP_MCP_OPTIONS__ENABLED=true
+```
+
+`http_url` must be the address that browsers and clients use. LLDAP puts it in the OAuth metadata and
+binds the tokens to it, and doesn't look at the headers of the request for that. If it changes, the
+clients have to connect again. Use https, except on `localhost`: most clients refuse anything else.
+
+| Key in `[mcp_options]` | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | Serves `/mcp`, `/oauth` and the metadata. When disabled, these addresses return 404. Existing connections are kept, and work again once enabled, until they expire. |
+| `client_registrations_per_hour` | `20` | How many clients one IP address (or one /64 network with IPv6) can register in an hour. All together can register 10 times as many. |
+| `trusted_proxies` | `[]` | Addresses or networks of the reverse proxies. Only their `X-Forwarded-For` header is believed. Without it, everyone behind the proxy shares one limit. |
+
+The limit is counted in memory, separately for each LLDAP process, and starts over with it.
+
+### Behind a reverse proxy
+
+Nothing special is needed if LLDAP has a host name of its own.
+
+If it is under a path, such as `http_url = "https://example.com/ldap"`, the proxy strips the path as
+for the web interface. In addition, the standards place the metadata at the root of the host, so
+send these addresses to LLDAP without changing them:
+
+- `/.well-known/oauth-authorization-server/ldap`
+- `/.well-known/oauth-protected-resource/ldap/mcp`
+
+If a proxy asks for a login of its own in front of LLDAP, exclude `/mcp`, `/oauth/register`,
+`/oauth/token`, `/oauth/revoke` and `/.well-known/oauth-*`: the client calls them without a browser.
+
+## Connect a client
+
+In Claude Code:
+
+```sh
+claude mcp add --transport http lldap https://ldap.example.com/mcp
+```
+
+Then run `/mcp` in a session, choose `lldap` and authenticate. Other clients need the same address
+and nothing else, they find the login by themselves.
+
+The client needs to support OAuth with dynamic client registration and PKCE. It can return to an
+https address, or to http on `localhost`, `127.0.0.1` or `[::1]`.
+
+## What a client can read
+
+The rights are those of the user in the rest of LLDAP, and they are checked on each request:
+
+| Member of | Can read |
+| --- | --- |
+| `lldap_admin`, `lldap_password_manager`, `lldap_strict_readonly` | All the users and groups, and all the attributes |
+| None of them | Their own account and the names of their groups, without the attributes that are not visible to users |
+
+| Tool | Returns |
+| --- | --- |
+| `get_current_user` | The connected user, and whether they can read the whole directory |
+| `list_users` | Users, with a search and a filter by group |
+| `get_user` | A user with their groups and attributes, and with photos on request |
+| `list_groups` | Groups with the number of members, with a search |
+| `get_group` | A group with its attributes and members |
+| `get_schema` | The attributes of users and groups |
+
+Lists have `limit` (50 by default, 500 at most) and `offset`. They return `total` and `next_offset`,
+which is `null` on the last page. An answer is at most about 100 KB: when the rows don't fit, there
+are fewer of them and `truncated` is `true`.
+
+Password hashes, sessions and tokens are never returned.
+
+## Revoke access
+
+- **The client**: log out in it. Clients that support it revoke their connection.
+- **The user**: see the API below. A change of password, including a reset, also ends all the
+  connections of that user.
+- **An administrator**: change the password of the user, or delete the user. Removing the user from
+  the groups above limits their connections at once, without ending them.
+
+Logging out of the web interface doesn't end the connections.
+
+### API for one's own connections
+
+It takes the session of the web interface, as a cookie or as a bearer token. Tokens of MCP clients
+don't work here.
+
+- `GET /oauth/connections` returns an array, the latest first:
+
+  ```json
+  [
+    {
+      "id": "4b0f6a3e-6f0c-4c0e-9a53-0f4f1c3f0d55",
+      "client_name": "Claude Code",
+      "redirect_uri": "http://localhost:33418/callback",
+      "scope": "lldap:read",
+      "creation_date": "2026-01-31T10:00:00Z",
+      "last_used_date": "2026-01-31T10:05:00Z"
+    }
+  ]
+  ```
+
+  `client_name` is what the client calls itself, nobody has verified it. `last_used_date` is exact to
+  5 minutes, and `null` before the first use.
+
+- `DELETE /oauth/connections/{id}` returns 204, or 404 if the user has no such connection.
+
+## How long things last
+
+| | |
+| --- | --- |
+| Access token | 1 hour |
+| Refresh token | 30 days, and each refresh gives a new one. So a connection ends 30 days after its last refresh. |
+| Replaced refresh token | Gives another new pair for 1 hour, so that several windows of a client that share it all keep working. After that, using it revokes the whole connection, since it may be a stolen copy. |
+| Authorization code | 10 minutes, once. A second use revokes the connection. |
+| Registered client | 7 days if nobody connects it, 90 days after the last refresh otherwise |
+
+Expired rows are deleted every hour. The database only has hashes of codes and tokens.
+
+## Log
+
+Each call of a tool is logged at the `info` level with the user, the client, the tool, the names of
+the arguments (not the values), the outcome and the duration. So is each refused request, with the
+reason. Tokens and request bodies are not logged.
+
+## Add a tool
+
+The tools are in [`server/src/mcp/tools.rs`](../server/src/mcp/tools.rs):
+
+1. Add a variant to `Tool` and to `Tool::ALL`. The compiler then points to the places to fill: name,
+   title, description, scope, arguments and the call.
+2. Describe the arguments in a struct with `deny_unknown_fields`. The comments of the fields become
+   their descriptions for the client, and the defaults are part of the schema.
+3. Get the data through `Directory`, which checks the rights. It has no methods that write. For a
+   new kind of data, add a method that goes through `AccessControlledBackendHandler`, and not through
+   `unsafe_get_handler`.
+4. List the returned fields one by one, instead of serializing a whole type. Use `paginate` for
+   lists and `single` for the rest, they limit the size.
+5. Return `ToolError::Invalid` for what the caller can correct, with a text that says how.
+6. Add tests to [`server/src/mcp/tests.rs`](../server/src/mcp/tests.rs), also for a user without
+   rights.
+
+A tool that changes the directory needs a new variant of `Scope`, so that the users have to allow it
+and the existing connections don't get it.
+
+The tests use SQLite. To run them on another database server, where each test makes a database:
+
+```sh
+LLDAP_TEST_DATABASE_URL=postgres://user:password@localhost/ cargo test -p lldap --bins -- oauth:: mcp::
+```

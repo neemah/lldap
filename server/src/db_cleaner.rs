@@ -69,6 +69,9 @@ impl Scheduler {
         {
             error!("DB error while cleaning up password reset tokens: {}", e);
         };
+        if let Err(e) = crate::oauth::store::cleanup(&sql_pool).await {
+            error!("DB error while cleaning up OAuth clients and tokens: {}", e);
+        };
     }
 
     fn duration_until_next(&self) -> Duration {

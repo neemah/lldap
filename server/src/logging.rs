@@ -37,10 +37,11 @@ impl RootSpanBuilder for CustomRootSpanBuilder {
 
 pub fn init(config: &Configuration) -> anyhow::Result<()> {
     let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        // The MCP library logs whole messages, which have personal data.
         EnvFilter::new(if config.verbose {
-            "sqlx=warn,reqwest=warn,debug"
+            "sqlx=warn,reqwest=warn,rmcp=warn,debug"
         } else {
-            "sqlx=warn,reqwest=warn,info"
+            "sqlx=warn,reqwest=warn,rmcp=warn,info"
         })
     });
     let registry = tracing_subscriber::registry()

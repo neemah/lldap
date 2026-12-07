@@ -1,0 +1,561 @@
+use super::response::MAX_RESPONSE_SIZE;
+use crate::oauth::tests::{Response, TestServer};
+use actix_web::{
+    http::{Method, StatusCode, header},
+    test::TestRequest,
+};
+use lldap_domain::{
+    requests::{CreateAttributeRequest, CreateUserRequest, UpdateGroupRequest, UpdateUserRequest},
+    types::{Attribute, AttributeType, JpegPhoto, UserId},
+};
+use lldap_domain_handlers::handler::{
+    GroupBackendHandler, SchemaBackendHandler, UserBackendHandler,
+};
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+const V2025: &str = "2025-11-25";
+const V2026: &str = "2026-07-28";
+
+struct Client<'a> {
+    server: &'a TestServer,
+    token: String,
+}
+
+impl<'a> Client<'a> {
+    async fn new(server: &'a TestServer, user: &str) -> Self {
+        Self {
+            server,
+            token: server.connect(user).await.2.access,
+        }
+    }
+
+    async fn send(&self, version: &str, method: &str, mut params: Value) -> Response {
+        let mut request = TestRequest::post()
+            .uri("/mcp")
+            .insert_header((header::AUTHORIZATION, format!("Bearer {}", self.token)))
+            .insert_header((header::ACCEPT, "application/json, text/event-stream"))
+            .insert_header(("mcp-protocol-version", version));
+        if version == V2026 {
+            request = request.insert_header(("mcp-method", method));
+            if let Some(name) = params["name"].as_str() {
+                request = request.insert_header(("mcp-name", name));
+            }
+            params["_meta"] = json!({
+                "io.modelcontextprotocol/protocolVersion": version,
+                "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "1" },
+                "io.modelcontextprotocol/clientCapabilities": {},
+            });
+        }
+        self.server
+            .call(
+                request.set_json(
+                    json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }),
+                ),
+            )
+            .await
+    }
+
+    async fn result(&self, version: &str, method: &str, params: Value) -> Value {
+        let response = self.send(version, method, params).await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+        assert_eq!(response.header("content-type"), "application/json");
+        let body = response.json();
+        assert!(body["result"].is_object(), "{body}");
+        body["result"].clone()
+    }
+
+    async fn call(&self, tool: &str, arguments: Value) -> Value {
+        let params = json!({ "name": tool, "arguments": arguments });
+        self.result(V2025, "tools/call", params).await
+    }
+
+    async fn success(&self, tool: &str, arguments: Value) -> Value {
+        let result = self.call(tool, arguments).await;
+        assert_eq!(result["isError"], false, "{result}");
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert!(text.len() <= MAX_RESPONSE_SIZE, "{}", text.len());
+        serde_json::from_str(text).unwrap()
+    }
+
+    async fn error(&self, tool: &str, arguments: Value) -> String {
+        let result = self.call(tool, arguments).await;
+        assert_eq!(result["isError"], true, "{result}");
+        result["content"][0]["text"].as_str().unwrap().to_owned()
+    }
+}
+
+fn ids(rows: &Value) -> Vec<&str> {
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect()
+}
+
+#[actix_web::test]
+async fn unauthenticated() {
+    let server = TestServer::new().await;
+    let post = || TestRequest::post().uri("/mcp").set_json(json!({}));
+    let metadata =
+        "resource_metadata=\"http://localhost:17170/.well-known/oauth-protected-resource/mcp\"";
+    let response = server.call(post()).await;
+    assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.header("www-authenticate"),
+        format!("Bearer {metadata}")
+    );
+    let response = server
+        .call(post().insert_header((header::AUTHORIZATION, "Bearer unknown")))
+        .await;
+    assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.header("www-authenticate"),
+        format!("Bearer error=\"invalid_token\", {metadata}")
+    );
+    assert_eq!(
+        response.header("access-control-expose-headers"),
+        "WWW-Authenticate"
+    );
+}
+
+#[actix_web::test]
+async fn there_are_no_sessions() {
+    let server = TestServer::new().await;
+    for method in [Method::GET, Method::DELETE, Method::PUT] {
+        let response = server
+            .call(TestRequest::with_uri("/mcp").method(method))
+            .await;
+        assert_eq!(response.status, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.header("allow"), "POST, OPTIONS");
+    }
+}
+
+#[actix_web::test]
+async fn revision_2025() {
+    let server = TestServer::new().await;
+    server.add_user("bob", None).await;
+    let client = Client::new(&server, "bob").await;
+    for version in ["2025-03-26", "2025-06-18", V2025] {
+        let result = client
+            .result(
+                version,
+                "initialize",
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": {},
+                    "clientInfo": { "name": "test", "version": "1" },
+                }),
+            )
+            .await;
+        assert_eq!(result["protocolVersion"], version);
+        assert_eq!(result["serverInfo"]["name"], "lldap");
+        let result = client.result(version, "tools/list", json!({})).await;
+        assert_eq!(result["tools"].as_array().unwrap().len(), 6);
+    }
+    let notification = server
+        .call(
+            TestRequest::post()
+                .uri("/mcp")
+                .insert_header((header::AUTHORIZATION, format!("Bearer {}", client.token)))
+                .insert_header((header::ACCEPT, "application/json, text/event-stream"))
+                .set_json(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })),
+        )
+        .await;
+    assert_eq!(notification.status, StatusCode::ACCEPTED);
+}
+
+#[actix_web::test]
+async fn revision_2026() {
+    let server = TestServer::new().await;
+    server.add_user("bob", None).await;
+    let client = Client::new(&server, "bob").await;
+    let result = client.result(V2026, "server/discover", json!({})).await;
+    let versions = result["supportedVersions"].as_array().unwrap();
+    assert!(versions.contains(&json!(V2026)) && versions.contains(&json!(V2025)));
+    let result = client.result(V2026, "tools/list", json!({})).await;
+    assert_eq!(result["tools"].as_array().unwrap().len(), 6);
+    let params = json!({ "name": "get_current_user", "arguments": {} });
+    let result = client.result(V2026, "tools/call", params).await;
+    assert_eq!(result["resultType"], "complete");
+    assert!(
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("\"bob\"")
+    );
+}
+
+#[actix_web::test]
+async fn tool_definitions() {
+    let server = TestServer::new().await;
+    server.add_user("bob", None).await;
+    let client = Client::new(&server, "bob").await;
+    let result = client.result(V2025, "tools/list", json!({})).await;
+    for tool in result["tools"].as_array().unwrap() {
+        assert_eq!(tool["annotations"]["readOnlyHint"], true);
+        assert_eq!(tool["inputSchema"]["type"], "object");
+        assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        for (name, property) in tool["inputSchema"]["properties"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            assert!(property["description"].is_string(), "{name}");
+        }
+    }
+    let list_users = result["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "list_users")
+        .unwrap();
+    let limit = &list_users["inputSchema"]["properties"]["limit"];
+    assert_eq!(
+        (&limit["default"], &limit["minimum"], &limit["maximum"]),
+        (&json!(50), &json!(1), &json!(500))
+    );
+    let response = client
+        .send(V2025, "tools/call", json!({ "name": "delete_user" }))
+        .await;
+    assert_eq!(response.json()["error"]["code"], -32602);
+}
+
+#[actix_web::test]
+async fn rights_follow_the_groups() {
+    let server = TestServer::new().await;
+    for (name, group) in [
+        ("admin", Some("lldap_admin")),
+        ("manager", Some("lldap_password_manager")),
+        ("reader", Some("lldap_strict_readonly")),
+        ("bob", Some("staff")),
+    ] {
+        server.add_user(name, group).await;
+    }
+    let staff = server.group_id("staff").await.0;
+    for name in ["admin", "manager", "reader"] {
+        let client = Client::new(&server, name).await;
+        let me = client.success("get_current_user", json!({})).await;
+        assert_eq!(me["id"], name);
+        assert_eq!(me["can_read_whole_directory"], true);
+        let users = client.success("list_users", json!({})).await;
+        assert_eq!(users["total"], 4);
+        client
+            .success("get_user", json!({ "user_id": "bob" }))
+            .await;
+        client.success("list_groups", json!({})).await;
+        let group = client
+            .success("get_group", json!({ "group_id": staff }))
+            .await;
+        assert_eq!(ids(&group["members"]), ["bob"]);
+    }
+
+    let bob = Client::new(&server, "bob").await;
+    let me = bob.success("get_current_user", json!({})).await;
+    assert_eq!(me["can_read_whole_directory"], false);
+    assert_eq!(me["groups"], json!([{ "id": staff, "name": "staff" }]));
+    bob.success("get_user", json!({ "user_id": "BOB" })).await;
+    bob.success("get_schema", json!({})).await;
+    for (tool, arguments) in [
+        ("list_users", json!({})),
+        ("list_users", json!({ "group_name": "staff" })),
+        ("list_groups", json!({})),
+        ("get_group", json!({ "group_id": staff })),
+        ("get_group", json!({ "group_id": 12345 })),
+        ("get_user", json!({ "user_id": "admin" })),
+        // The same answer, whether or not the user exists.
+        ("get_user", json!({ "user_id": "nobody" })),
+    ] {
+        let error = bob.error(tool, arguments).await;
+        assert!(error.contains("may only read their own account"), "{error}");
+    }
+
+    // The rights are those of now, not of when the connection was made.
+    let admin = Client::new(&server, "admin").await;
+    let group = server.group_id("lldap_admin").await;
+    server
+        .handler
+        .remove_user_from_group(&UserId::new("admin"), group)
+        .await
+        .unwrap();
+    admin.error("list_users", json!({})).await;
+}
+
+#[actix_web::test]
+async fn invalid_arguments() {
+    let server = TestServer::new().await;
+    server.add_user("admin", Some("lldap_admin")).await;
+    let client = Client::new(&server, "admin").await;
+    for (tool, arguments, expected) in [
+        ("get_user", json!({}), "user_id"),
+        ("get_user", json!({ "user_id": 1 }), "invalid type"),
+        ("get_user", json!({ "user_id": "nobody" }), "no user"),
+        ("get_current_user", json!({ "a": 1 }), "unknown field"),
+        ("list_users", json!({ "grop_id": 1 }), "unknown field"),
+        ("list_users", json!({ "limit": 0 }), "between 1 and 500"),
+        ("list_users", json!({ "limit": 501 }), "between 1 and 500"),
+        ("list_users", json!({ "limit": "10" }), "invalid type"),
+        ("list_users", json!({ "offset": -1 }), "invalid value"),
+        ("list_users", json!({ "group_id": 12345 }), "no group"),
+        (
+            "list_users",
+            json!({ "group_id": 99999999999_i64 }),
+            "invalid value",
+        ),
+        ("list_users", json!({ "group_name": "staf" }), "no group"),
+        (
+            "list_users",
+            json!({ "group_id": 1, "group_name": "lldap_admin" }),
+            "not both",
+        ),
+        ("get_group", json!({ "group_id": 12345 }), "no group"),
+        (
+            "get_group",
+            json!({ "group_id": "lldap_admin" }),
+            "invalid type",
+        ),
+    ] {
+        let error = client.error(tool, arguments.clone()).await;
+        assert!(error.contains(expected), "{tool} {arguments}: {error}");
+    }
+}
+
+#[actix_web::test]
+async fn lists() {
+    let server = TestServer::new().await;
+    server.add_user("admin", Some("lldap_admin")).await;
+    for name in ["dave", "carol", "bob"] {
+        server.add_user(name, Some("staff")).await;
+    }
+    server
+        .handler
+        .update_user(UpdateUserRequest {
+            user_id: UserId::new("carol"),
+            display_name: Some("Кэрол Ёлкина".to_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let client = Client::new(&server, "admin").await;
+
+    let page = client.success("list_users", json!({ "limit": 3 })).await;
+    assert_eq!(ids(&page["users"]), ["admin", "bob", "carol"]);
+    assert_eq!(
+        (&page["total"], &page["next_offset"]),
+        (&json!(4), &json!(3))
+    );
+    let page = client
+        .success("list_users", json!({ "limit": 3, "offset": 3 }))
+        .await;
+    assert_eq!(ids(&page["users"]), ["dave"]);
+    assert_eq!(page["next_offset"], Value::Null);
+
+    for (arguments, expected) in [
+        (json!({ "search": "BOB@example" }), vec!["bob"]),
+        (json!({ "search": "ёлкина" }), vec!["carol"]),
+        (json!({ "search": "%" }), vec![]),
+        (
+            json!({ "group_name": "STAFF" }),
+            vec!["bob", "carol", "dave"],
+        ),
+        (
+            json!({ "group_name": "staff", "search": "the" }),
+            vec!["bob", "dave"],
+        ),
+        (
+            json!({ "group_id": server.group_id("lldap_admin").await.0 }),
+            vec!["admin"],
+        ),
+    ] {
+        let page = client.success("list_users", arguments).await;
+        assert_eq!(ids(&page["users"]), expected);
+        assert_eq!(page["total"], expected.len());
+    }
+
+    let page = client
+        .success("list_groups", json!({ "search": "STA" }))
+        .await;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["groups"][0]["name"], "staff");
+    assert_eq!(page["groups"][0]["member_count"], 3);
+    let group = client
+        .success(
+            "get_group",
+            json!({ "group_id": page["groups"][0]["id"], "limit": 2 }),
+        )
+        .await;
+    assert_eq!(ids(&group["members"]), ["bob", "carol"]);
+    assert_eq!(
+        (&group["total"], &group["next_offset"]),
+        (&json!(3), &json!(2))
+    );
+}
+
+fn attribute_request(
+    name: &str,
+    attribute_type: AttributeType,
+    is_visible: bool,
+) -> CreateAttributeRequest {
+    CreateAttributeRequest {
+        name: name.into(),
+        attribute_type,
+        is_list: false,
+        is_visible,
+        is_editable: false,
+    }
+}
+
+#[actix_web::test]
+async fn only_the_listed_fields() {
+    let server = TestServer::new().await;
+    server.add_user("admin", Some("lldap_admin")).await;
+    server.add_user("bob", None).await;
+    for (name, is_visible) in [("badge", true), ("secret_note", false)] {
+        server
+            .handler
+            .add_user_attribute(attribute_request(name, AttributeType::String, is_visible))
+            .await
+            .unwrap();
+    }
+    let photo = JpegPhoto::for_tests();
+    server
+        .handler
+        .update_user(UpdateUserRequest {
+            user_id: UserId::new("bob"),
+            insert_attributes: vec![
+                Attribute {
+                    name: "badge".into(),
+                    value: "B-1".to_owned().into(),
+                },
+                Attribute {
+                    name: "secret_note".into(),
+                    value: "hidden".to_owned().into(),
+                },
+                Attribute {
+                    name: "avatar".into(),
+                    value: photo.clone().into(),
+                },
+            ],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let admin = Client::new(&server, "admin").await;
+    let user = admin.success("get_user", json!({ "user_id": "bob" })).await;
+    let keys: Vec<_> = user.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        [
+            "attributes",
+            "creation_date",
+            "display_name",
+            "email",
+            "first_name",
+            "groups",
+            "id",
+            "last_name",
+            "modified_date",
+            "password_modified_date",
+            "photos",
+            "uuid"
+        ]
+    );
+    assert_eq!(
+        user["attributes"],
+        json!({ "badge": "B-1", "secret_note": "hidden" })
+    );
+    assert_eq!(user["photos"], json!(["avatar"]));
+    let page = admin
+        .success(
+            "list_users",
+            json!({ "include_attributes": true, "search": "bob" }),
+        )
+        .await;
+    assert_eq!(page["users"][0]["attributes"]["badge"], "B-1");
+    let page = admin.success("list_users", json!({})).await;
+    assert!(page["users"][1].get("attributes").is_none());
+
+    // Regular users don't see hidden attributes, not even their own.
+    let bob = Client::new(&server, "bob").await;
+    let user = bob.success("get_user", json!({ "user_id": "bob" })).await;
+    assert_eq!(user["attributes"], json!({ "badge": "B-1" }));
+    let schema = bob.success("get_schema", json!({})).await.to_string();
+    assert!(schema.contains("badge") && !schema.contains("secret_note"));
+    let schema = admin.success("get_schema", json!({})).await.to_string();
+    assert!(schema.contains("secret_note") && !schema.contains("password_hash"));
+
+    let result = bob.call("get_user", json!({ "user_id": "bob" })).await;
+    assert_eq!(result["content"].as_array().unwrap().len(), 1);
+    let result = bob
+        .call(
+            "get_user",
+            json!({ "user_id": "bob", "include_photos": true }),
+        )
+        .await;
+    assert_eq!(result["content"][1]["type"], "image");
+    assert_eq!(result["content"][1]["mimeType"], "image/jpeg");
+    assert_eq!(result["content"][1]["data"], String::from(&photo));
+}
+
+#[actix_web::test]
+async fn response_size() {
+    let server = TestServer::new().await;
+    server.add_user("admin", Some("lldap_admin")).await;
+    for i in 0..60 {
+        server
+            .handler
+            .create_user(CreateUserRequest {
+                user_id: UserId::new(&format!("user{i:02}")),
+                email: format!("user{i}@example.com").into(),
+                attributes: vec![Attribute {
+                    name: "first_name".into(),
+                    value: "\"ю".repeat(1500).into(),
+                }],
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    }
+    let client = Client::new(&server, "admin").await;
+    let mut seen = Vec::new();
+    let mut offset = json!(0);
+    while !offset.is_null() {
+        let page = client
+            .success("list_users", json!({ "limit": 500, "offset": offset }))
+            .await;
+        seen.extend(ids(&page["users"]).into_iter().map(str::to_owned));
+        assert_eq!(page["total"], 61);
+        assert_eq!(page["truncated"], !page["next_offset"].is_null());
+        offset = page["next_offset"].clone();
+    }
+    assert_eq!(seen.len(), 61);
+    assert!(seen.is_sorted());
+
+    let group = server.group_id("lldap_admin").await;
+    server
+        .handler
+        .add_group_attribute(attribute_request("notes", AttributeType::String, true))
+        .await
+        .unwrap();
+    server
+        .handler
+        .update_group(UpdateGroupRequest {
+            group_id: group,
+            display_name: None,
+            delete_attributes: vec![],
+            insert_attributes: vec![Attribute {
+                name: "notes".into(),
+                value: "x".repeat(60_000).into(),
+            }],
+        })
+        .await
+        .unwrap();
+    let error = client
+        .error("get_group", json!({ "group_id": group.0 }))
+        .await;
+    assert!(error.contains("include_attributes"), "{error}");
+    let arguments = json!({ "group_id": group.0, "include_attributes": false });
+    let result = client.success("get_group", arguments).await;
+    assert_eq!(ids(&result["members"]), ["admin"]);
+}

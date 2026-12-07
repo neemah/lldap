@@ -9,7 +9,8 @@ use lldap_domain_handlers::handler::{BindRequest, LoginHandler};
 use lldap_domain_model::{
     error::{DomainError, Result},
     model::{
-        self, JwtRefreshStorageColumn, JwtStorageColumn, PasswordResetTokensColumn, UserColumn,
+        self, JwtRefreshStorageColumn, JwtStorageColumn, OauthGrantsColumn,
+        PasswordResetTokensColumn, UserColumn,
     },
 };
 use lldap_opaque_handler::{OpaqueHandler, ValidationResults, login, registration};
@@ -386,6 +387,10 @@ impl OpaqueHandler for SqlOpaqueHandler {
             .await?;
         model::PasswordResetTokens::delete_many()
             .filter(PasswordResetTokensColumn::UserId.eq(&username))
+            .exec(&transaction)
+            .await?;
+        model::OauthGrants::delete_many()
+            .filter(OauthGrantsColumn::UserId.eq(&username))
             .exec(&transaction)
             .await?;
         transaction.commit().await?;

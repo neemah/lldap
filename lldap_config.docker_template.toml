@@ -162,6 +162,22 @@ key_seed = "RanD0m STR1ng"
 ## Certificate key file.
 #key_file="/data/key.pem"
 
+## Options to configure the MCP server, which lets AI clients read the directory
+## on behalf of a user. See docs/mcp.md.
+## To set these options from environment variables, use the following format
+## (example with "enabled"): LLDAP_MCP_OPTIONS__ENABLED
+[mcp_options]
+## Whether to enable the MCP server at /mcp, and the OAuth server that clients
+## use to log in. "http_url" must be the public address of LLDAP.
+#enabled=false
+## How many clients a single IP address can register in an hour. All the
+## addresses together can register 10 times as many.
+#client_registrations_per_hour=20
+## IP addresses or networks of the reverse proxies in front of LLDAP. The address
+## of the caller is only taken from the X-Forwarded-For header if the request
+## comes from one of them. Otherwise, everyone behind the proxy shares one limit.
+#trusted_proxies=["127.0.0.1", "172.16.0.0/12"]
+
 ## Options to configure the healthcheck command.
 ## To set these options from environment variables, use the following format
 ## (example with http_host): LLDAP_HEALTHCHECK_OPTIONS__HTTP_HOST

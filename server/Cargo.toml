@@ -21,6 +21,7 @@ actix-service = "2"
 actix-web-httpauth = "0.8"
 anyhow = { workspace = true }
 async-trait = { workspace = true }
+base64 = { workspace = true }
 bincode = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
@@ -31,6 +32,9 @@ figment_file_provider_adapter = "0.1"
 futures = "0"
 futures-util = "0"
 hmac = "0.12"
+http = "1"
+http-body-util = "0.1"
+ipnet = "2"
 juniper = { workspace = true }
 jwt = { workspace = true }
 ldap3_proto = { workspace = true }
@@ -39,6 +43,7 @@ opaque-ke = { workspace = true }
 rand = { workspace = true }
 rand_chacha = "0.3"
 rustls-pemfile = "2"
+schemars = "1"
 sea-orm = { workspace = true }
 secstr = { workspace = true }
 serde = { workspace = true }
@@ -76,6 +81,11 @@ version = "1"
 [dependencies.figment]
 features = ["env", "toml"]
 version = "0"
+
+[dependencies.rmcp]
+version = "3.12.1"
+default-features = false
+features = ["server", "transport-streamable-http-server"]
 
 [dependencies.lettre]
 features = ["builder", "serde", "smtp-transport", "tokio1-rustls-tls"]
