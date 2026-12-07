@@ -93,18 +93,15 @@ pub fn insert_cors_headers(headers: &mut HeaderMap) {
     );
 }
 
-/// Registers the OAuth endpoints. Without a service, they answer with 404: the default route would
-/// serve the web interface instead, and clients would try to read it as metadata.
+/// Registers the OAuth endpoints. Other addresses next to them, and all of them without a service,
+/// answer with 404: the default route would serve the web interface instead, and clients would try
+/// to read it as metadata.
 pub fn configure<Backend>(cfg: &mut web::ServiceConfig, service: Option<OAuthService>)
 where
     Backend: TcpBackendHandler + BackendHandler + LoginHandler + OpaqueHandler + 'static,
 {
     let Some(service) = service else {
-        for path in [
-            "/.well-known/oauth-authorization-server",
-            "/.well-known/oauth-protected-resource",
-            "/oauth",
-        ] {
+        for path in ["/.well-known", "/oauth"] {
             cfg.service(web::scope(path).default_service(web::to(HttpResponse::NotFound)));
         }
         return;
@@ -127,10 +124,12 @@ where
                 .service(
                     web::scope("")
                         .wrap(from_fn(allow_cross_origin))
-                        .configure(endpoints::configure),
-                )
-                .default_service(web::to(HttpResponse::NotFound)),
-        );
+                        .configure(endpoints::configure)
+                        // This scope matches all the other paths, so the default has to be here.
+                        .default_service(web::to(HttpResponse::NotFound)),
+                ),
+        )
+        .service(web::scope("/.well-known").default_service(web::to(HttpResponse::NotFound)));
 }
 
 /// The state of the web server, with the bounds that the handlers here need.

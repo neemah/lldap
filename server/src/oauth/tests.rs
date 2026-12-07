@@ -159,7 +159,8 @@ impl TestServer {
                 "jwt secret".into(),
                 self.jwt_blacklist.clone(),
                 self.config.http_url.0.clone(),
-                "/nonexistent".into(),
+                // With an index, so that a request that falls through to the web interface shows.
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../app").into(),
                 Default::default(),
             );
             crate::mcp::configure::<SqlBackendHandler>(cfg, self.service.is_some());
@@ -493,11 +494,16 @@ async fn metadata() {
     for path in [
         "/.well-known/oauth-authorization-server/other",
         "/.well-known/oauth-protected-resource/other",
+        "/.well-known/openid-configuration",
+        "/oauth",
         "/oauth/other",
     ] {
         let response = server.call(TestRequest::get().uri(path)).await;
         assert_eq!(response.status, StatusCode::NOT_FOUND, "{path}");
     }
+    let response = server.call(TestRequest::get().uri("/users")).await;
+    assert_eq!(response.status, StatusCode::OK);
+    assert!(response.body.contains("<div id=\"root\">"));
 }
 
 #[actix_web::test]
@@ -507,6 +513,7 @@ async fn disabled() {
         "/mcp",
         "/.well-known/oauth-authorization-server",
         "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/openid-configuration",
         "/oauth/authorize",
         "/oauth/connections",
     ] {
