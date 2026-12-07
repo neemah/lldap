@@ -142,7 +142,10 @@ async fn setup_sql_tables(database_url: &DatabaseUrl) -> Result<DatabaseConnecti
 
 #[instrument(skip_all)]
 async fn set_up_server(config: Configuration) -> Result<(ServerBuilder, DatabaseConnection)> {
-    info!("Starting LLDAP version {}", env!("CARGO_PKG_VERSION"));
+    info!(
+        "Starting lldap-modern version {}",
+        env!("CARGO_PKG_VERSION")
+    );
 
     let sql_pool = setup_sql_tables(&config.database_url).await?;
     let private_key_info = config.get_private_key_info();

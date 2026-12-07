@@ -1,14 +1,13 @@
 const links = [
-  ["GitHub", "https://github.com/lldap/lldap"],
-  ["Discord", "https://discord.gg/h5PEdRMNyP"],
-  ["Twitter", "https://twitter.com/nitnelave1"],
-  ["GNU GPL", "https://github.com/lldap/lldap/blob/main/LICENSE"],
+  ["GitHub", "https://github.com/neemah/lldap-modern"],
+  ["Based on LLDAP", "https://github.com/lldap/lldap"],
+  ["GNU GPL", "https://github.com/neemah/lldap-modern/blob/main/LICENSE"],
 ] as const;
 
 export function Footer() {
   return (
     <footer className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      <span>LLDAP {__APP_VERSION__}</span>
+      <span>lldap-modern {__APP_VERSION__}</span>
       {links.map(([label, href]) => (
         <a
           key={href}
