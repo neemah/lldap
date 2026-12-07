@@ -10,8 +10,8 @@ RUN set -x \
         --home /app \
         --uid 10001 \
         app \
-    # Install required packages
-    && apk add openssl-dev musl-dev make perl curl gzip 'ca-certificates>=20261020-r0'
+    # Install required packages. binaryen provides wasm-opt: otherwise wasm-pack downloads it and ignores the proxy.
+    && apk add openssl-dev musl-dev make perl curl gzip binaryen 'ca-certificates>=20261020-r0'
 
 USER app
 WORKDIR /app
