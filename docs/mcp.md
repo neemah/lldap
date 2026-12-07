@@ -23,6 +23,16 @@ Or with environment variables:
 ```sh
 LLDAP_HTTP_URL=https://ldap.example.com
 LLDAP_MCP_OPTIONS__ENABLED=true
+# Only needed behind a reverse proxy.
+LLDAP_MCP_OPTIONS__TRUSTED_PROXIES='["10.0.0.0/8"]'
+```
+
+The value of the last one is `["10.0.0.0/8"]`, the quotes around it are for the shell. In a list under
+`environment` in Docker Compose, leave them out:
+
+```yaml
+environment:
+  - LLDAP_MCP_OPTIONS__TRUSTED_PROXIES=["10.0.0.0/8"]
 ```
 
 `http_url` must be the address that browsers and clients use. LLDAP puts it in the OAuth metadata and
@@ -63,7 +73,12 @@ Then run `/mcp` in a session, choose `lldap` and authenticate. Other clients nee
 and nothing else, they find the login by themselves.
 
 The client needs to support OAuth with dynamic client registration and PKCE. It can return to an
-https address, or to http on `localhost`, `127.0.0.1` or `[::1]`.
+https address, or to http on `localhost`, `127.0.0.1` or `[::1]`. The address must be one that the
+client registered. Only the port may differ, and only with http on the user's own machine, where
+clients take a free port each time.
+
+The user always has to allow the connection, so a request with `prompt=none` gets the error
+`interaction_required`.
 
 ## What a client can read
 
@@ -130,7 +145,7 @@ don't work here.
 | --- | --- |
 | Access token | 1 hour |
 | Refresh token | 30 days, and each refresh gives a new one. So a connection ends 30 days after its last refresh. |
-| Replaced refresh token | Gives another new pair for 1 hour, so that several windows of a client that share it all keep working. After that, using it revokes the whole connection, since it may be a stolen copy. |
+| Replaced refresh token | Gives another new pair for 1 hour, so that several windows of a client that share it all keep working. After that it is refused, and the log has a warning. The connection stays, so a window that was idle for long doesn't disconnect the others. If you suspect a stolen token, revoke the connection. |
 | Authorization code | 10 minutes, once. A second use revokes the connection. |
 | Registered client | 7 days if nobody connects it, 90 days after the last refresh otherwise |
 
@@ -140,7 +155,8 @@ Expired rows are deleted every hour. The database only has hashes of codes and t
 
 Each call of a tool is logged at the `info` level with the user, the client, the tool, the names of
 the arguments (not the values), the outcome and the duration. So is each refused request, with the
-reason. Tokens and request bodies are not logged.
+kind of error. Tokens, request bodies and the texts of protocol errors, which can quote the request,
+are not logged.
 
 ## Add a tool
 

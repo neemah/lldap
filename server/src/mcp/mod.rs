@@ -22,8 +22,11 @@ use directory::Directory;
 use http_body_util::{BodyExt, Full};
 use lldap_domain_handlers::handler::BackendHandler;
 use lldap_domain_model::error::DomainError;
-use rmcp::transport::streamable_http_server::{
-    StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
+use rmcp::{
+    model::ErrorCode,
+    transport::streamable_http_server::{
+        StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
+    },
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -32,7 +35,6 @@ use std::sync::Arc;
 use tracing::{error, info};
 
 const MAX_REQUEST_SIZE: usize = 256 * 1024;
-const MAX_LOGGED_ERROR_LENGTH: usize = 200;
 
 fn unauthorized(service: &OAuthService, reason: &str, has_token: bool) -> HttpResponse {
     info!(reason, "MCP request rejected");
@@ -138,8 +140,7 @@ fn convert_request(
 
 #[derive(Deserialize)]
 struct JsonRpcError {
-    code: i64,
-    message: String,
+    code: i32,
 }
 
 #[derive(Deserialize)]
@@ -147,24 +148,33 @@ struct JsonRpcResponse {
     error: Option<JsonRpcError>,
 }
 
+/// The message of the error stays out of the log: the library quotes the request in it, and the
+/// values there are personal data.
 fn log_rejection<Backend>(server: &McpServer<Backend>, status: StatusCode, body: &[u8]) {
-    let error = serde_json::from_slice::<JsonRpcResponse>(body)
+    let code = serde_json::from_slice::<JsonRpcResponse>(body)
         .ok()
-        .and_then(|response| response.error);
-    if error.is_none() && status.is_success() {
+        .and_then(|response| response.error)
+        .map(|error| error.code);
+    if code.is_none() && status.is_success() {
         return;
     }
-    let (code, message) = match error {
-        Some(error) => (Some(error.code), error.message),
-        None => (None, String::from_utf8_lossy(body).into_owned()),
+    let reason = match code.map(ErrorCode) {
+        Some(ErrorCode::PARSE_ERROR) => "not valid JSON",
+        Some(ErrorCode::INVALID_REQUEST) => "invalid request",
+        Some(ErrorCode::METHOD_NOT_FOUND) => "unknown method",
+        Some(ErrorCode::INVALID_PARAMS) => "invalid parameters",
+        Some(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION) => "unsupported protocol version",
+        Some(ErrorCode::HEADER_MISMATCH) => "headers differ from the body",
+        Some(ErrorCode::INTERNAL_ERROR) => "internal error",
+        Some(_) => "protocol error",
+        None => "HTTP error",
     };
-    let reason: String = message.chars().take(MAX_LOGGED_ERROR_LENGTH).collect();
     info!(
         user = %server.directory.user(),
         client_id = %server.client_id,
         status = status.as_u16(),
         code,
-        ?reason,
+        reason,
         "MCP request rejected"
     );
 }

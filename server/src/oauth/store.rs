@@ -301,8 +301,9 @@ impl OAuthStore {
     /// Exchanges a refresh token for a new pair. The other pairs of the grant are not touched, and
     /// neither is the access token of this one, which works until it expires.
     ///
-    /// After `REFRESH_REUSE_WINDOW`, a replaced token can only come from a stolen copy, so the
-    /// whole grant is revoked (OAuth 2.1, section 4.3.1).
+    /// After `REFRESH_REUSE_WINDOW`, a replaced token is refused, but the grant stays. OAuth 2.1
+    /// (section 4.3.1) would revoke it, since the token may be a stolen copy. Here it is more likely
+    /// a window of the client that was idle, and that must not disconnect the other ones.
     pub async fn refresh(
         &self,
         refresh_token: &str,
@@ -337,9 +338,7 @@ impl OAuthStore {
             .rotation_date
             .is_some_and(|date| date + REFRESH_REUSE_WINDOW <= now)
         {
-            delete_grant(&transaction, &grant.grant_id).await?;
-            transaction.commit().await?;
-            warn!(user = %grant.user_id, client_id, "Old OAuth refresh token used again, the connection is revoked");
+            warn!(user = %grant.user_id, client_id, "Old OAuth refresh token used again, refused");
             return Ok(Err("the refresh token was replaced long ago"));
         }
         if let Some(requested) = requested_scopes

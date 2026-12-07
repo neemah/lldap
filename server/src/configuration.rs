@@ -766,6 +766,28 @@ mod tests {
     }
 
     #[test]
+    fn mcp_options_from_env() {
+        Jail::expect_with(|jail| {
+            jail.create_file("lldap_config.toml", "")?;
+            jail.clear_env();
+            jail.set_env("LLDAP_KEY_SEED", "a123");
+            jail.set_env("LLDAP_JWT_SECRET", "secret");
+            jail.set_env("LLDAP_MCP_OPTIONS__ENABLED", "true");
+            jail.set_env(
+                "LLDAP_MCP_OPTIONS__TRUSTED_PROXIES",
+                r#"["127.0.0.1", "172.16.0.0/12", "fd00::/8"]"#,
+            );
+            let options = init(default_run_opts()).unwrap().mcp_options;
+            assert!(options.enabled);
+            assert_eq!(
+                options.trusted_proxies,
+                ["127.0.0.1", "172.16.0.0/12", "fd00::/8"]
+            );
+            Ok(())
+        });
+    }
+
+    #[test]
     fn figment_location_extraction_key_file() {
         Jail::expect_with(|jail| {
             jail.create_file("lldap_config.toml", r#"key_file = "test""#)?;

@@ -178,9 +178,9 @@ pub struct ConsentPage<'a> {
 impl ConsentPage<'_> {
     pub fn render(self) -> HttpResponse {
         let access = if self.reads_whole_directory {
-            "It will be able to read all the users, groups and attributes of this directory, as you can. It will not be able to change anything, or to see passwords."
+            "It will be able to read all the users, groups and attributes of this directory, as you can. If your rights change, so does what it can read. It will not be able to change anything, or to see passwords."
         } else {
-            "It will be able to read your own profile and groups. It will not be able to change anything, or to see passwords."
+            "It will be able to read your own profile and groups, as you can. If your rights change, so does what it can read. It will not be able to change anything, or to see passwords."
         };
         Page {
             status: StatusCode::OK,
