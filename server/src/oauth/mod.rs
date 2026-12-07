@@ -38,13 +38,21 @@ pub struct OAuthService {
 }
 
 impl OAuthService {
-    /// Returns `None` if the MCP server is disabled in the configuration.
+    /// Returns `None` if the MCP server is disabled in the configuration, or if `http_url` doesn't
+    /// allow it. It is enabled by default, so that must not keep the rest of LLDAP from starting.
     pub fn from_config(config: &Configuration, pool: DatabaseConnection) -> Result<Option<Self>> {
         if !config.mcp_options.enabled {
             return Ok(None);
         }
-        let address = ServerAddress::new(&config.http_url.0)
-            .context("http_url cannot be used as the address of the OAuth server")?;
+        let address = match ServerAddress::new(&config.http_url.0) {
+            Ok(address) => address,
+            Err(e) => {
+                warn!(
+                    "The MCP server is not available, http_url cannot be used as its address: {e}"
+                );
+                return Ok(None);
+            }
+        };
         if !address.is_secure() {
             warn!(
                 "The MCP server is enabled, but http_url ({}) is neither https nor a local address: passwords and tokens would be sent unencrypted, and most MCP clients will refuse to connect",

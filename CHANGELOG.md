@@ -9,6 +9,13 @@ From 1.0.0, the versions are those of lldap-modern. Each release says which LLDA
 version it is based on. The releases up to 0.6.4 are those of the original
 [LLDAP](https://github.com/lldap/lldap).
 
+## [Unreleased]
+
+### Changed
+
+ - The MCP server is enabled by default. It needs `http_url` to be the public
+   address of LLDAP. To turn it off, set `LLDAP_MCP_OPTIONS__ENABLED=false`.
+
 ## [1.0.0] 2026-12-07
 
 First release of lldap-modern. Based on LLDAP 0.6.4.

@@ -7,22 +7,18 @@ the attribute schema. It cannot change anything.
 The user logs in with their LLDAP password in the browser and allows the connection. The client never
 sees the password: it gets tokens that only work for `/mcp`.
 
-## Enable it
+## Set it up
 
-The server is disabled by default. In `lldap_config.toml`:
+The server is enabled by default, and only needs the public address of LLDAP. In `lldap_config.toml`:
 
 ```toml
 http_url = "https://ldap.example.com"
-
-[mcp_options]
-enabled = true
 ```
 
 Or with environment variables:
 
 ```sh
 LLDAP_HTTP_URL=https://ldap.example.com
-LLDAP_MCP_OPTIONS__ENABLED=true
 # Only needed behind a reverse proxy.
 LLDAP_MCP_OPTIONS__TRUSTED_PROXIES='["10.0.0.0/8"]'
 ```
@@ -38,10 +34,14 @@ environment:
 `http_url` must be the address that browsers and clients use. LLDAP puts it in the OAuth metadata and
 binds the tokens to it, and doesn't look at the headers of the request for that. If it changes, the
 clients have to connect again. Use https, except on `localhost`: most clients refuse anything else.
+Include the port if it is not the usual one, as in `https://ldap.example.com:17170`.
+
+To turn the server off, set `enabled = false` under `[mcp_options]`, or
+`LLDAP_MCP_OPTIONS__ENABLED=false`.
 
 | Key in `[mcp_options]` | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | `false` | Serves `/mcp`, `/oauth` and the metadata. When disabled, these addresses return 404. Existing connections are kept, and work again once enabled, until they expire. |
+| `enabled` | `true` | Serves `/mcp`, `/oauth` and the metadata. When disabled, these addresses return 404. Existing connections are kept, and work again once enabled, until they expire. |
 | `client_registrations_per_hour` | `20` | How many clients one IP address (or one /64 network with IPv6) can register in an hour. All together can register 10 times as many. |
 | `trusted_proxies` | `[]` | Addresses or networks of the reverse proxies. Only their `X-Forwarded-For` header is believed. Without it, everyone behind the proxy shares one limit. |
 
