@@ -5,13 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+From 1.0.0, the versions are those of lldap-modern. Each release says which LLDAP
+version it is based on. The releases up to 0.6.4 are those of the original
+[LLDAP](https://github.com/lldap/lldap).
+
+## [1.0.0] 2026-12-07
+
+First release of lldap-modern. Based on LLDAP 0.6.4.
+
+The database schema version is the same as in LLDAP 0.6.4. Three tables for the
+MCP connections are created at startup, and LLDAP 0.6.4 ignores them.
 
 ### Added
 
  - MCP server at `/mcp`, with which AI clients can read the directory on behalf
    of a user who logs in through OAuth. Disabled by default, see
    [docs/mcp.md](docs/mcp.md).
+
+### Changed
+
+ - The web interface is rewritten in React, with the same functions, addresses
+   and permissions. It has light and dark themes, works on phones, and has
+   search, sorting and pages in the lists.
+ - The web interface is built into `app/dist`, and building it needs Node.js 24.
+   When running from a checkout, set `LLDAP_ASSETS_PATH=app/dist`.
+
+### Fixed
+
+ - Users with `/` in their name or email can request a password reset from the web
+   interface. The server now decodes `%2B`, `%2F` and `%25` in that address.
+ - The image from the main `Dockerfile` starts without a mounted volume.
 
 ## [0.6.4] 2026-12-05
 
